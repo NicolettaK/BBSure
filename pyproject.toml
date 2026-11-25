@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bbsure"
+version = "0.2.0.dev0"
+description = "Decision tree and profile-likelihood scheme for the foreground modelling of BB analyses with BBPower"
+requires-python = ">=3.9"
+license = {file = "LICENSE"}
+dependencies = ["numpy", "scipy", "pyyaml"]
+
+[tool.setuptools.packages.find]
+include = ["bbsure*"]
