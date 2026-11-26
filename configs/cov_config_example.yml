@@ -1,0 +1,91 @@
+# Example config of the covariance (bbsure-cov, bbsure/so_sims/covariance.py):
+# Gaussian simulations, their spectra with BBPower, the covariance of the
+# data vector and the fiducial of the likelihood. As used for the
+# validation: 500 sims, r = 0, foregrounds fitted on PySM d1s1, noise
+# following the hits, signal without E modes.
+#
+#   bbsure-cov --config configs/cov_config_example.yml
+#
+# The simulation parameters are those of configs/sims_config_example.yml
+# (described there); the results go in <root>/cov/.
+
+run:
+    root: ~/BBSure_runs/example   # directory of all the outputs
+    seeds: 5002-5501         # covariance sims (the data sets must use other
+                             #   seeds)
+    nproc: 8                 # simulations made in parallel
+
+covariance:
+    mask: '@DATA@/masks/mask_hits_C2_7deg_nside128.fits.gz'
+                             # apodized mask of the spectra
+    BBPowerSpecter:          # BBPower settings of the spectra
+        bpw_edges: '@DATA@/bpw_edges_nside128.txt'
+        purify_B: true
+        n_iter: 3
+    BBPowerSummarizer:
+        nulls_covar_type: diagonal
+        nulls_covar_diag_order: 0
+        data_covar_type: block_diagonal
+        data_covar_diag_order: 0
+    fiducial: sims           # sims: mean of the simulations; model: BBPower
+                             #   model at the parameters of the simulations
+    base_config: configs/base_config_tree.yml
+                             # BBPower model (only with fiducial: model)
+
+# ── Maps ──────────────────────────────────────────────────────────────────
+nside: 128           # nside of the output maps (lmax = 3 nside - 1)
+nside_in: 512        # the signal (CMB + foregrounds) is made here, with E and
+                     #   B, then brought to nside (>= 2 nside)
+nsplits: 4           # splits with independent noise
+no_e: true           # test: signal without E modes (removed in the downgrade
+                     #   from nside_in), against the E -> B leakage of the mask
+
+# ── CMB ───────────────────────────────────────────────────────────────────
+r: 0.                # tensor-to-scalar ratio (lensed scalars + r x tensors)
+no_cmb: false        # test: maps without CMB
+
+# ── Foregrounds ───────────────────────────────────────────────────────────
+pysm: null           # PySM presets (e.g. d1s1, d10s5): PySM maps instead of
+                     #   the Gaussian foregrounds below (no moment maps);
+                     #   null or gaussian: the Gaussian foregrounds
+
+# Gaussian foregrounds: power spectra D_ell = A (ell / 80)^alpha at the
+# reference frequency nu0 [uK_CMB^2]; SEDs modified black body (dust) and
+# power law (synchrotron) in K_RJ. Or the path of a yaml file with these
+# keys (e.g. the output of fit_fg_spectra.py).
+gaussian_fg:         # fitted on PySM d1s1 by fit_fg_spectra.py (mask
+                     #   mask_hits_C2_7deg_nside128, nside 128, ell 30-250)
+    beta_d:  1.538413
+    T_d:     21.380087
+    nu0_d:   353.0
+    A_d_EE:  58.138633
+    A_d_BB:  28.906751
+    alpha_d: -0.177624
+    beta_s:  -2.997568
+    nu0_s:   23.0
+    A_s_EE:  8.199931
+    A_s_BB:  1.442426
+    alpha_s: -0.856935
+
+# Spatially varying spectral parameters (Gaussian foregrounds only): maps
+# with C_ell = 1e-6 amp (ell / 80)^gamma, SED applied pixel by pixel at
+# second order; amp = 0: no map. Seeds null: seed + 100000 / 200000 / 300000.
+amp_beta: 0.         # delta-beta of the dust
+gamma_beta: -3.
+beta_seed: null
+amp_beta_s: 0.       # delta-beta of the synchrotron
+gamma_beta_s: -3.
+beta_seed_s: null
+amp_u: 0.            # delta-u of the dust, u = T_d delta(1/T)
+gamma_u: -3.
+u_seed: null
+rho_bu: 0.           # correlation of delta-u with the dust delta-beta
+
+# ── Noise ─────────────────────────────────────────────────────────────────
+sensitivity: goal          # SO V3 SAT: baseline or goal
+one_over_f: pessimistic    # 1/f noise: optimistic or pessimistic
+hits_noise: '@DATA@/masks/norm_nHits_SA_35FOV_G_nside128.fits'
+                           # hits map, the noise follows it (null: uniform)
+kludge: false              # V3 factor for the non-uniform hits (false with
+                           #   hits_noise, otherwise it counts twice)
+no_noise: false            # test: maps without noise

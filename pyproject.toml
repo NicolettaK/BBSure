@@ -9,12 +9,15 @@ description = "Decision tree and profile-likelihood scheme for the foreground mo
 requires-python = ">=3.9"
 license = {file = "LICENSE"}
 # one install for everything: the analysis needs numpy, scipy, pyyaml (and
-# the BBPower fork, installed separately); bbsure.so_sims also healpy, pysm3
-dependencies = ["numpy", "scipy", "pyyaml", "healpy", "pysm3"]
+# the BBPower fork, installed separately); bbsure.so_sims also healpy,
+# pysm3, sacc
+dependencies = ["numpy", "scipy", "pyyaml", "healpy", "pysm3", "sacc"]
 
 [project.scripts]
 bbsure-tree = "bbsure.cli:main_tree"
 bbsure-profile = "bbsure.cli:main_profile"
+bbsure-sims = "bbsure.cli:main_sims"
+bbsure-cov = "bbsure.cli:main_cov"
 
 [tool.setuptools.packages.find]
 include = ["bbsure*"]

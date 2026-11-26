@@ -1,11 +1,32 @@
-# Example config of the simulations (bbsure.so_sims.generate_maps): all the
-# parameters of CMB, foregrounds and noise. All the keys are required; the
-# arguments of generate_maps with the same names override them (e.g. r or
-# pysm, different in each set). @DATA@ = data directory of the package.
+# Example config of the simulations: all the parameters of CMB, foregrounds
+# and noise, and which simulations to make (section run). All the keys are
+# required. @DATA@ = data directory of the package. The parameters of a set
+# (sets, blind_plan) replace those below.
 #
-#   from bbsure.so_sims import generate_maps
-#   generate_maps('configs/sims_config_example.yml', seed=1000,
-#                 output_dir='<dir>/s1000', r=0.01)
+#   bbsure-sims --config configs/sims_config_example.yml
+# or from Python:
+#   from bbsure.so_sims import run_sims
+#   run_sims('configs/sims_config_example.yml')
+
+# ── Simulations to make ───────────────────────────────────────────────────
+run:
+    root: ~/BBSure_runs/example
+                             # directory of all the outputs (outside the
+                             #   repository): the simulations go in
+                             #   <root>/sims/<name>, with sims.log,
+                             #   sims_config.yml and sims_list.txt
+    nproc: 4                 # simulations run in parallel
+    # which simulations, exactly one of:
+    seeds: 1000-1003         # one seed, a list [..], or first-last: all with
+                             #   the parameters below, in s<seed>
+    # sets:                  # each with its own parameters, in <name>
+    #   - {name: s7047_d12s5, seed: 7047, r: 0.011, pysm: d12s5}
+    #   - {name: s7047_d9s4,  seed: 7047, r: 0.011, pysm: d9s4}
+    # blind_plan: truth/plan.csv
+    #                        # blind: csv with columns name, seed, r, pysm
+    #                        #   (path from root); r and pysm are never
+    #                        #   shown (screen, logs, files), the values of
+    #                        #   r and pysm below are not used
 
 # ── Maps ──────────────────────────────────────────────────────────────────
 nside: 128           # nside of the output maps (lmax = 3 nside - 1)
@@ -21,7 +42,8 @@ no_cmb: false        # test: maps without CMB
 
 # ── Foregrounds ───────────────────────────────────────────────────────────
 pysm: null           # PySM presets (e.g. d1s1, d10s5): PySM maps instead of
-                     #   the Gaussian foregrounds below (no moment maps)
+                     #   the Gaussian foregrounds below (no moment maps);
+                     #   null or gaussian: the Gaussian foregrounds
 
 # Gaussian foregrounds: power spectra D_ell = A (ell / 80)^alpha at the
 # reference frequency nu0 [uK_CMB^2]; SEDs modified black body (dust) and

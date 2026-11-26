@@ -32,20 +32,21 @@ ONE_OVER_F = {'pessimistic': 0, 'optimistic': 1}   # one_over_f_mode of V3
 def load_sim_config(config, **overrides):
     """
     Parameters of the simulations: config (yaml file, e.g.
-    configs/sims_config_example.yml, or dict) with all the keys SIM_KEYS,
-    the values of overrides in place of those of the file. gaussian_fg is
-    read with load_fg_params if it is a path.
+    configs/sims_config_example.yml, or dict) with all the keys SIM_KEYS
+    (the section run, used by run_sims, is ignored), the values of
+    overrides in place of those of the file. gaussian_fg is read with
+    load_fg_params if it is a path.
     """
-    if isinstance(config, dict):
-        c = dict(config)
-    else:
-        c = load_yaml(config)
+    c = dict(config) if isinstance(config, dict) else load_yaml(config)
+    c.pop('run', None)
     unknown = (set(c) | set(overrides)) - set(SIM_KEYS)
     missing = set(SIM_KEYS) - set(c)
     if unknown or missing:
         raise KeyError(f"Simulation config: missing {sorted(missing)}, "
                        f"unknown {sorted(unknown)}")
     c.update(overrides)
+    if c['pysm'] in ('', 'gaussian'):
+        c['pysm'] = None                       # Gaussian foregrounds
     fg = c['gaussian_fg']
     c['gaussian_fg'] = (load_fg_params(fg) if isinstance(fg, str)
                         else check_fg_params(fg))
@@ -64,7 +65,7 @@ def load_sim_config(config, **overrides):
 
 
 def generate_maps(config, seed, output_dir, verbose=True, log=None,
-                  **overrides):
+                  blind=False, **overrides):
     """
     Generates and saves the observed maps of all the splits in output_dir:
     obs_split<i>of<nsplits>.fits.gz, [nfreq x (Q, U), npix] at nside in
@@ -114,43 +115,206 @@ def generate_maps(config, seed, output_dir, verbose=True, log=None,
     log: open file of a group of simulations (open_sims_log): one line per
     simulation (date, seed, overrides, output_dir) and the PySM cache files
     reused; None: no log.
+    blind: r and foregrounds never shown: nothing printed, only seed and
+    output_dir in the log (no overrides, no PySM cache files).
     """
     c = load_sim_config(config, **overrides)
     os.makedirs(output_dir, exist_ok=True)
     if log is not None:
+        shown = {} if blind else overrides
         log.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  seed {seed}  "
-                  + ' '.join(f'{k}={v}' for k, v in overrides.items())
-                  + f"  -> {output_dir}\n")
+                  + ''.join(f'{k}={v}  ' for k, v in shown.items())
+                  + f"-> {output_dir}\n")
         log.flush()
     with contextlib.ExitStack() as stack:
-        if not verbose:
+        if blind or not verbose:
             devnull = stack.enter_context(open(os.devnull, 'w'))
             stack.enter_context(contextlib.redirect_stdout(devnull))
-        _make_maps(c, seed, output_dir, log)
+        _make_maps(c, seed, output_dir, None if blind else log)
 
 
-def open_sims_log(fname, config, **overrides):
+BLIND_KEYS = ('r', 'pysm')        # never shown in a blind run
+
+
+def _shown(c, blind):
+    """Parameters c as written in logs and files: r and pysm 'hidden' if
+    blind."""
+    return {k: ('hidden' if blind and k in BLIND_KEYS else v)
+            for k, v in c.items()}
+
+
+def open_sims_log(fname, config, blind=False, **overrides):
     """
     Log of a group of simulations (e.g. the covariance sims, or the sets of
     a validation): opens fname (appending, e.g. when failed sims are
     rerun), writes the date, the config and all the parameters used
     (config with overrides, the ones common to the group) and returns the
-    open file, to pass to generate_maps(log=...) and close at the end:
+    open file, to pass to generate_maps(log=...) and close at the end
+    (blind: r and pysm written as hidden):
         with open_sims_log('<dir>/sims.log', config) as log:
             for seed in seeds:
                 generate_maps(config, seed, f'<dir>/s{seed}', log=log)
     """
-    c = load_sim_config(config, **overrides)
+    c = _shown(load_sim_config(config, **overrides), blind)
     os.makedirs(os.path.dirname(os.path.abspath(fname)), exist_ok=True)
     log = open(fname, 'a')
     log.write(f"\n# {time.strftime('%Y-%m-%d %H:%M:%S')}  "
               f"bbsure.so_sims, config: "
               f"{config if isinstance(config, str) else 'dict'}"
-              f", overrides: {overrides or 'none'}\n# parameters:\n#   "
+              f", overrides: {_shown(overrides, blind) or 'none'}"
+              f"{', BLIND' if blind else ''}\n# parameters:\n#   "
               + yaml.safe_dump(c, sort_keys=False).rstrip()
               .replace('\n', '\n#   ') + '\n')
     log.flush()
     return log
+
+
+def parse_seeds(seeds):
+    """Seeds of the section run: an integer, a list, or 'first-last'."""
+    if isinstance(seeds, int):
+        return [seeds]
+    if isinstance(seeds, str):
+        first, last = (int(x) for x in seeds.split('-'))
+        return list(range(first, last + 1))
+    return [int(x) for x in seeds]
+
+
+def sims_of_run(run):
+    """
+    Simulations of the section run of a config, as a list of
+    (name, seed, overrides) and blind (True/False). The section has exactly
+    one of:
+      seeds:      one seed, a list, or 'first-last': all with the
+                  parameters of the config, in s<seed>;
+      sets:       list of {name, seed, and any parameter of the config,
+                  e.g. r, pysm} in place of the config, in <name>
+                  (default s<seed>);
+      blind_plan: csv file with columns name, seed, r, pysm (gaussian or
+                  empty: Gaussian foregrounds): like sets, but blind (r and
+                  pysm never shown; the file stays unopened, e.g. in
+                  <root>/truth/). Relative paths: from root.
+    """
+    modes = [k for k in ('seeds', 'sets', 'blind_plan') if k in run]
+    if len(modes) != 1:
+        raise KeyError("Section run: exactly one of seeds, sets, blind_plan "
+                       f"(found {modes or 'none'})")
+    if 'seeds' in run:
+        sims = [(f's{s}', s, {}) for s in parse_seeds(run['seeds'])]
+    elif 'sets' in run:
+        sims = []
+        for d in run['sets']:
+            over = {k: v for k, v in d.items() if k not in ('name', 'seed')}
+            sims.append((str(d.get('name', f"s{d['seed']}")), int(d['seed']),
+                         over))
+    else:
+        import csv
+        plan = os.path.join(os.path.expanduser(run['root']),
+                            os.path.expanduser(run['blind_plan']))
+        with open(plan) as f:
+            sims = [(row['name'], int(row['seed']),
+                     {'r': float(row['r']), 'pysm': row['pysm']})
+                    for row in csv.DictReader(f)]
+    names = [n for n, _, _ in sims]
+    if len(set(names)) != len(names):
+        raise ValueError("Section run: two simulations with the same name")
+    return sims, 'blind_plan' in run
+
+
+def _run_one(args):
+    """One simulation of run_sims (in a worker process): None if it went
+    well, else the error (without its text if blind)."""
+    config, seed, sim_dir, log_file, verbose, blind, over = args
+    try:
+        with open(log_file, 'a') as log:
+            generate_maps(config, seed, sim_dir, verbose=verbose, log=log,
+                          blind=blind, **over)
+        return None
+    except Exception as e:                            # noqa: BLE001
+        return type(e).__name__ + ('' if blind else f": {e}")
+
+
+def run_sims(config, verbose=True, subdir='sims'):
+    """
+    All the simulations of a config (bbsure-sims, or from Python): the
+    parameters of the config and its section run,
+        root:       directory of all the outputs (outside the repository);
+                    the simulations go in <root>/<subdir>/<name> (subdir:
+                    sims, cov/sims for the covariance)
+        seeds / sets / blind_plan: which simulations (see sims_of_run)
+        nproc:      simulations run in parallel
+    Writes in <root>/<subdir>:
+      - sims_config.yml: the parameters of the config (r and pysm hidden if
+        blind). If it is already there with other parameters, nothing is
+        done (use another output_dir);
+      - sims.log: one log for the group (open_sims_log), one line per
+        simulation;
+      - sims_list.txt: the directories of all the simulations (input of
+        the spectra of the covariance).
+    The simulations already there (last split written) are skipped; those
+    that fail are listed at the end and can be rerun with the same config.
+    verbose: progress on the screen (the details of each simulation only
+    with nproc = 1 and not blind).
+    """
+    from multiprocessing import Pool
+
+    raw = dict(config) if isinstance(config, dict) else load_yaml(config)
+    if 'run' not in raw:
+        raise KeyError("Simulation config: section run missing")
+    run = raw['run']
+    sims, blind = sims_of_run(run)
+    out = os.path.join(os.path.abspath(os.path.expanduser(run['root'])),
+                       subdir)
+    nproc = int(run.get('nproc', 1))
+    c = load_sim_config(raw)
+    for _, _, over in sims:                 # parameters of every simulation
+        load_sim_config(c, **over)
+
+    os.makedirs(out, exist_ok=True)
+    used = os.path.join(out, 'sims_config.yml')
+    shown = _shown(c, blind)
+    if os.path.isfile(used):
+        with open(used) as f:
+            if yaml.safe_load(f) != shown:
+                raise ValueError(f"{out} has simulations made with other "
+                                 f"parameters ({used}): use another root")
+    else:
+        with open(used, 'w') as f:
+            yaml.safe_dump(shown, f, sort_keys=False)
+
+    log_file = os.path.join(out, 'sims.log')
+    open_sims_log(log_file, c, blind=blind).close()
+    last = f"obs_split{c['nsplits']}of{c['nsplits']}.fits.gz"
+    todo = [(n, s, o) for n, s, o in sims
+            if not os.path.isfile(os.path.join(out, n, last))]
+    if verbose:
+        print(f"==> {len(sims)} simulations in {out}"
+              f"{' (blind)' if blind else ''}: {len(todo)} to make, "
+              f"{len(sims) - len(todo)} already there ({nproc} at a time)")
+
+    jobs = [(c, s, os.path.join(out, n), log_file,
+             verbose and nproc == 1, blind, o) for n, s, o in todo]
+    failed = {}
+    with Pool(nproc) as pool:
+        for i, ((n, _, _), err) in enumerate(
+                zip(todo, pool.imap(_run_one, jobs)), 1):
+            if err:
+                failed[n] = err
+            if verbose:
+                print(f"    {n}: {'FAILED ' + err if err else 'done'} "
+                      f"({i}/{len(todo)})", flush=True)
+
+    with open(os.path.join(out, 'sims_list.txt'), 'w') as f:
+        f.writelines(f"{os.path.join(out, n)}\n" for n, _, _ in sims
+                     if n not in failed)
+    if failed:
+        with open(log_file, 'a') as log:
+            log.writelines(f"FAILED {n}: {e}\n" for n, e in failed.items())
+    if verbose:
+        print(f"==> {len(sims) - len(failed)} simulations ok, "
+              f"{len(failed)} failed"
+              + (f": {sorted(failed)}" if failed else '')
+              + f"; list in {out}/sims_list.txt")
+    return failed
 
 
 def _make_maps(c, seed, output_dir, log=None):

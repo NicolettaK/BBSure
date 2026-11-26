@@ -138,7 +138,7 @@ class BBCompSepRunner:
     Runs BBCompSep for the fits of the tree.
 
     tc      tree config: paths (base_config, cells_coadded, cells_noise,
-            cells_fiducial, optional cells_coadded_cov, runs_dir), run
+            cells_fiducial, cells_coadded_cov, runs_dir), run
             (reuse_runs, inproc), evidence (sampler, polychord, nautilus),
             emcee
     logger  DecisionLog: one line per fit run or reused

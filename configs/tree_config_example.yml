@@ -1,21 +1,30 @@
 # Example tree config: the analysis of the example data set in data/examples.
-# Paths relative to the repository (run from there):
-#   bbsure-tree --config configs/tree_config_example.yml [--out <dir>] [--name <run>]
-# writes everything in <dir>/<run>/ (--out / --name override the section
-# output below).
+# Relative paths: from the directory where it is run (here the repository):
+#   bbsure-tree --config configs/tree_config_example.yml \
+#       [--root <dir>] [--name <set>]
+# writes everything in <root>/runs/<name>/ (--root / --name override root
+# and name below).
 
-output:
-    dir: ~/BBSure_runs     # output directory (outside the repository)
-    name: example          # name of the run: the results go in <dir>/<name>/
+root: ~/BBSure_runs/example  # directory of all the outputs (outside the
+                             #   repository)
+name: example                # name of the data set
 
 paths:
     # BBPower model and priors (every fit is a variant of it)
-    base_config:    configs/base_config_tree.yml
-    # data vector (with its covariance) and noise spectra of the data set
-    cells_coadded:  data/examples/d12s5_s7047/cells_coadded.fits
-    cells_noise:    data/examples/d12s5_s7047/cells_noise.fits
-    # fiducial of the Hamimeche-Lewis likelihood (mean of the covariance sims)
-    cells_fiducial: data/examples/cls_fid_d1s1_hits_pg_n128.fits
+    base_config:       configs/base_config_tree.yml
+    # Data, covariance and fiducial: by default from root and name,
+    #   cells_coadded, cells_noise  <root>/spectra/<name>/cells_coadded.fits,
+    #                               cells_noise.fits (data vector, noise)
+    #   cells_coadded_cov           <root>/cov/spectra/cells_coadded.fits
+    #                               (covariance of the sims, bbsure-cov)
+    #   cells_fiducial              <root>/cov/fiducial.fits (fiducial of the
+    #                               Hamimeche-Lewis likelihood, bbsure-cov)
+    # given here when they are elsewhere, as for the example data set (its
+    # own covariance, inside its data file):
+    cells_coadded:     data/examples/d12s5_s7047/cells_coadded.fits
+    cells_noise:       data/examples/d12s5_s7047/cells_noise.fits
+    cells_coadded_cov: data/examples/d12s5_s7047/cells_coadded.fits
+    cells_fiducial:    data/examples/cls_fid_d1s1_hits_pg_n128.fits
 
 thresholds:
     pte_min: 0.01          # "is the chi2 good?": PTE > pte_min

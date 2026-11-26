@@ -2,19 +2,25 @@
 The analysis of one data set, as Python functions (the terminal commands
 bbsure-tree and bbsure-profile in cli.py call them):
 
-    run_tree(config, out, name)
-                         decision tree, then (with run: profile_scheme: true)
+    run_tree(config)     decision tree, then (with run: profile_scheme: true)
                          the profile scheme and (with frequency_split) the
-                         frequency split, all in <out>/<name>/
-    run_profile(config, tree_dir, out)
-                         profile scheme on a concluded tree, in out
+                         frequency split
+    run_profile(config)  profile scheme on a concluded tree
 
 config is the path of a tree config (yaml) or the config already loaded as a
-dictionary (it is not modified).
+dictionary (it is not modified). Everything is found from root (directory
+of all the outputs) and name (of the data set), in the config or given as
+arguments (resolve_paths):
 
-Output of run_tree, in <out>/<name>/ (out: output directory, name: name of
-the run; given as arguments or in the section output of the config, dir and
-name):
+    <root>/spectra/<name>/cells_coadded.fits, cells_noise.fits   data
+    <root>/cov/spectra/cells_coadded.fits     covariance (bbsure-cov)
+    <root>/cov/fiducial.fits                  fiducial (bbsure-cov)
+    <root>/runs/<name>/                       output
+
+the section paths of the config can give any of these files elsewhere (and
+gives base_config, the BBPower model).
+
+Output, in <root>/runs/<name>/:
 
     tree/      the decision tree: decision_log.{txt,json}, conclusion.json
                (its result), one directory per fit
@@ -51,19 +57,60 @@ def load_config(config):
         return yaml.safe_load(f)
 
 
+def resolve_paths(tc, root=None, name=None):
+    """
+    root and name (arguments, else from the config) and the paths of the
+    tree config tc (completed in place): cells_coadded, cells_noise,
+    cells_fiducial, cells_coadded_cov from root and name unless given in
+    paths; base_config required. Checks that the files exist. Returns
+    (name, run_dir = <root>/runs/<name>).
+    """
+    if 'output' in tc:
+        raise KeyError("tree config: section output replaced by root and "
+                       "name (outputs in <root>/runs/<name>)")
+    root = root or tc.get('root')
+    name = name or tc.get('name')
+    if not root or not name:
+        raise ValueError("root and name needed: in the config or as "
+                         "arguments (--root / --name)")
+    root = os.path.abspath(os.path.expanduser(str(root)))
+    name = str(name)
+    p = dict(tc.get('paths') or {})
+    data = os.path.join(root, 'spectra', name)
+    cov = os.path.join(root, 'cov')
+    for k, v in [('cells_coadded', os.path.join(data, 'cells_coadded.fits')),
+                 ('cells_noise', os.path.join(data, 'cells_noise.fits')),
+                 ('cells_fiducial', os.path.join(cov, 'fiducial.fits')),
+                 ('cells_coadded_cov', os.path.join(cov, 'spectra',
+                                                    'cells_coadded.fits'))]:
+        p.setdefault(k, v)
+    if 'base_config' not in p:
+        raise KeyError("tree config: paths: base_config missing")
+    keys = ('base_config', 'cells_coadded', 'cells_noise', 'cells_fiducial',
+            'cells_coadded_cov')
+    for k in keys:
+        p[k] = os.path.abspath(os.path.expanduser(p[k]))
+    missing = [f"{k}: {p[k]}" for k in keys if not os.path.isfile(p[k])]
+    if missing:
+        raise FileNotFoundError("tree config, files not found:\n  "
+                                + "\n  ".join(missing))
+    tc['paths'] = p
+    return name, os.path.join(root, 'runs', name)
+
+
 def write_json(obj, fname):
     with open(fname, 'w') as f:
         json.dump(obj, f, indent=2, default=json_default)
 
 
-def run_tree(config, out=None, name=None, frequency_split=None, run_b=True,
+def run_tree(config, root=None, name=None, frequency_split=None, run_b=True,
              verbose=True):
     """
     The analysis of one data set: decision tree (+ profile scheme with
-    run: profile_scheme: true), in <out>/<name>/.
+    run: profile_scheme: true), in <root>/runs/<name>/.
 
-    out, name        output directory and name of the run. None: from the
-                     config (output: dir, output: name); both are needed.
+    root, name       directory of all the outputs and name of the data set.
+                     None: from the config (root, name).
     frequency_split  True / False: run the frequency split after the
                      analysis (A) or not; None: as in the config
                      (frequency_split: enabled). If it keeps a group that is
@@ -79,14 +126,7 @@ def run_tree(config, out=None, name=None, frequency_split=None, run_b=True,
     conclusions of the parts that ran (the content of their conclusion.json).
     """
     tc = load_config(config)
-    output = tc.get('output') or {}
-    out = out or output.get('dir')
-    name = name or output.get('name')
-    if not out or not name:
-        raise ValueError("output directory and name of the run needed: "
-                         "arguments out / name (--out / --name) or "
-                         "output: dir / output: name in the config")
-    run_dir = os.path.join(os.path.expanduser(out), name)
+    name, run_dir = resolve_paths(tc, root, name)
     res = _run_analysis(tc, run_dir, name, verbose)
 
     if frequency_split is None:
@@ -98,19 +138,28 @@ def run_tree(config, out=None, name=None, frequency_split=None, run_b=True,
     return res
 
 
-def run_profile(config, tree_dir, out, n=37, nproc=None, verbose=True):
+def run_profile(config, root=None, name=None, n=None, nproc=None,
+                verbose=True):
     """
-    Profile scheme on the concluded tree in tree_dir, output in out.
+    Profile scheme on the concluded tree in <root>/runs/<name>/tree, output
+    in <root>/runs/<name>/profile (root, name: None, from the config).
     n: points of the initial profile grid; nproc: profile points fitted in
-    parallel (default: environment variable PROFILE_NPROC, else 8);
-    verbose: False, nothing printed (the log is written to its files).
-    Returns its result (the content of out/conclusion.json).
+    parallel (default: profile_scheme: n / nproc of the config, else 37 and
+    the environment variable PROFILE_NPROC, else 8); verbose: False,
+    nothing printed (the log is written to its files).
+    Returns its result (the content of profile/conclusion.json).
     """
     tc = load_config(config)
+    name, run_dir = resolve_paths(tc, root, name)
+    ps = tc.get('profile_scheme', {})
+    return _profile(tc, os.path.join(run_dir, 'tree'),
+                    os.path.join(run_dir, 'profile'), name,
+                    n or ps.get('n', 37), nproc or ps.get('nproc'), verbose)
+
+
+def _profile(tc, tree_dir, out, name, n, nproc, verbose):
     if nproc is None:
         nproc = int(os.environ.get('PROFILE_NPROC', 8))
-    # name of the run in the log: the directory that holds tree/
-    name = os.path.basename(os.path.dirname(os.path.abspath(tree_dir)))
     return ProfileScheme(tc, tree_dir, out, n=n, nproc=nproc, name=name,
                          verbose=verbose).run()
 
@@ -144,8 +193,8 @@ def _run_analysis(tc, run_dir, name, verbose, undecided=()):
     ps = tc.get('profile_scheme', {})
     pdir = os.path.join(run_dir, 'profile')
     log.info(f"\n==> Profile scheme in {pdir}")
-    res['profile'] = run_profile(tc, tree_dir, pdir, n=ps.get('n', 37),
-                                 nproc=ps.get('nproc'), verbose=verbose)
+    res['profile'] = _profile(tc, tree_dir, pdir, name, ps.get('n', 37),
+                              ps.get('nproc'), verbose)
     _print_summary(res['profile'], log)
     return res
 
