@@ -19,8 +19,8 @@ split (d12s5, LF+MF: beta_s x beta_s, Delta chi2 = 1.1) and still be
 preferred by the evidence. Candidates clearly rejected by the ML estimate
 of ln B (lnB_approx_skip, as in the tree) get no evidence run.
 
-Used by scripts/run_tree.py --frequency-split after the standard analysis
-(A): if the frequency split keeps a group that is not in the final model of
+Used by pipeline.run_tree (command: bbsure-tree --frequency-split) after
+the standard analysis (A): if the frequency split keeps a group that is not in the final model of
 A, a second analysis (B) starts from the model of the frequency split alone
 (run: initial_model); B finds again the other moments of A if they are
 real. A stays the main result, B is reported next to it.

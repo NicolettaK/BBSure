@@ -27,7 +27,7 @@ def contains(big: Model, small: Model):
 class Fitter:
     """
     High-level operations used by the tree. A MockFitter with the same
-    interface is used in tests/test_decision_tree.py.
+    interface is used in the tests.
     """
 
     def __init__(self, runner: BBCompSepRunner, residual_test='aic'):

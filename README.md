@@ -4,8 +4,15 @@ Decision tree for the foreground modelling of BB cross-spectra analyses with
 [BBPower](https://github.com/simonsobs/BBPower), with a profile-likelihood
 scheme on the tensor-to-scalar ratio r.
 
-This repository holds only the analysis: given a data vector (BB spectra,
+The core of the package is the analysis: given a data vector (BB spectra,
 noise, covariance) and a fiducial, it chooses the foreground model and gives
-the result on r. Simulations, data preparation and validation live elsewhere.
+the result on r:
 
-Work in progress: the modules are brought in one at a time.
+```bash
+bbsure-tree --config tree_config.yml
+```
+
+or, from Python, `bbsure.pipeline.run_tree('tree_config.yml')`.
+
+Work in progress: the rest (simulations, data preparation, validation) is
+being brought in.

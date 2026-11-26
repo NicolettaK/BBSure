@@ -455,7 +455,7 @@ class DecisionTree:
         self.log.node('r0chain', f'Res_r0: groups added to M_0,r '
                       f'({M0.label}) up to M_1 = {M1.label}; is M_1,0 '
                       'preferred?', 'Yes' if preferred else 'No',
-                      base=M0.label, m1=M1.label, families=fams)
+                      base=M0.label, m1=M1.label, groups=fams)
 
     # ── exits ─────────────────────────────────────────────────────────────
     def three_sigma(self, M0, fit0):

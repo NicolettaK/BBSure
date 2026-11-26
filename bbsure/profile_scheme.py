@@ -115,7 +115,7 @@ def chain_candidates(ev):
     idx = [i for i, e in enumerate(ev) if e['node'] == 'r0chain']
     if not idx or any(e['node'] == 'replace' for e in ev[idx[-1]:]):
         return []
-    return list(ev[idx[-1]]['families'])
+    return list(ev[idx[-1]]['groups'])
 
 
 class ProfileScheme:
@@ -151,8 +151,8 @@ class ProfileScheme:
         self.PROF_FITS = {}     # label -> {r of the grid: ML fit}
 
         # ── final model and candidates from the tree ──────────────────────
-        # conclusion_tree.json: written by run_tree.py (conclusion.json then
-        # becomes the final one of the scheme)
+        # conclusion_tree.json: written by pipeline.run_tree (conclusion.json
+        # then becomes the final one of the scheme)
         c = os.path.join(tree_dir, 'conclusion_tree.json')
         concl = json.load(open(c if os.path.isfile(c) else
                                os.path.join(tree_dir, 'conclusion.json')))
