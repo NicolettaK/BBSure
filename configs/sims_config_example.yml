@@ -24,9 +24,26 @@ run:
     #   - {name: s7047_d9s4,  seed: 7047, r: 0.011, pysm: d9s4}
     # blind_plan: truth/plan.csv
     #                        # blind: csv with columns name, seed, r, pysm
-    #                        #   (path from root); r and pysm are never
-    #                        #   shown (screen, logs, files), the values of
-    #                        #   r and pysm below are not used
+    #                        #   (path from root, written by bbsure-plan);
+    #                        #   r and pysm are never shown (screen, logs,
+    #                        #   files), the values of r and pysm below are
+    #                        #   not used
+
+# ── Blind plan (bbsure-plan, only for blind_plan) ─────────────────────────
+# plan:
+#     n_sets: 100            # data sets, seeds seed0 ... seed0 + n_sets - 1
+#     seed0: 7000            #   (not those of the covariance, 5002-5501)
+#     n_r0: 10               # how many with r = 0 (chosen at random)
+#     r_min: 1.e-3           # the others: r log-uniform in [r_min, r_max]
+#     r_max: 0.03
+#     rng_seed: 20261024     # seed of the draws: same rng_seed, same plan
+#     # skies, at least one of the two; sets set<i>_rnd (random sky) and
+#     #   set<i>_<fixed_sky>; with both, each realization twice (same seed
+#     #   and r)
+#     skies: [d9s4, d9s5, d9s7, d10s4, d10s5, d10s7, d12s4, d12s5, d12s7]
+#                            # sky drawn at random among these (PySM
+#                            #   presets, or gaussian)
+#     fixed_sky: d9s4        # the same sky for every realization
 
 # ── Maps ──────────────────────────────────────────────────────────────────
 nside: 128           # nside of the output maps (lmax = 3 nside - 1)

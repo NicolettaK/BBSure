@@ -8,11 +8,12 @@ Terminal commands (installed with the package, see pyproject.toml):
     bbsure-sims --config sims_config.yml [--quiet]
     bbsure-cov --config cov_config.yml
     bbsure-spectra --config sims_config.yml
+    bbsure-plan --config sims_config.yml
 
 They read the arguments and call the functions of pipeline.py,
-so_sims/maps.py (run_sims), so_sims/covariance.py (make_covariance) and
-so_sims/spectra.py (make_spectra), which can also be called directly (e.g.
-from a notebook).
+so_sims/maps.py (run_sims), so_sims/covariance.py (make_covariance),
+so_sims/spectra.py (make_spectra) and so_sims/plan.py (make_plan), which can
+also be called directly (e.g. from a notebook).
 """
 import argparse
 
@@ -107,3 +108,13 @@ def main_spectra(argv=None):
     a = ap.parse_args(argv)
     failed = spectra.make_spectra(a.config, verbose=not a.quiet)
     raise SystemExit(1 if failed else 0)
+
+
+def main_plan(argv=None):
+    from .so_sims import plan
+    ap = argparse.ArgumentParser(
+        prog='bbsure-plan', description=plan.__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--config', required=True,
+                    help='simulation config (yaml) with the section plan')
+    plan.make_plan(ap.parse_args(argv).config)

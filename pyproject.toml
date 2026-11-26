@@ -19,6 +19,7 @@ bbsure-profile = "bbsure.cli:main_profile"
 bbsure-sims = "bbsure.cli:main_sims"
 bbsure-cov = "bbsure.cli:main_cov"
 bbsure-spectra = "bbsure.cli:main_spectra"
+bbsure-plan = "bbsure.cli:main_plan"
 
 [tool.setuptools.packages.find]
 include = ["bbsure*"]

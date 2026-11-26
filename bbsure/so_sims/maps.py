@@ -33,12 +33,14 @@ def load_sim_config(config, **overrides):
     """
     Parameters of the simulations: config (yaml file, e.g.
     configs/sims_config_example.yml, or dict) with all the keys SIM_KEYS
-    (the section run, used by run_sims, is ignored), the values of
+    (the sections run and plan, used by run_sims and make_plan, are
+    ignored), the values of
     overrides in place of those of the file. gaussian_fg is read with
     load_fg_params if it is a path.
     """
     c = dict(config) if isinstance(config, dict) else load_yaml(config)
     c.pop('run', None)
+    c.pop('plan', None)
     unknown = (set(c) | set(overrides)) - set(SIM_KEYS)
     missing = set(SIM_KEYS) - set(c)
     if unknown or missing:
