@@ -12,3 +12,7 @@ dependencies = ["numpy", "scipy", "pyyaml"]
 
 [tool.setuptools.packages.find]
 include = ["bbsure*"]
+
+# data installed with the package (bbsure/data: CAMB templates of the model)
+[tool.setuptools.package-data]
+bbsure = ["data/camb/*.dat"]
