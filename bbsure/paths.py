@@ -1,7 +1,8 @@
 """
 Data directory of BBSure: the environment variable BBSURE_DATA, or the data/
 directory of the package (bbsure/data, installed with it: the CAMB templates
-of the CMB model). Configs refer to it as @DATA@.
+of the CMB model, the SO SAT bandpasses and beams, the hits map and the
+analysis mask, the bandpower edges). Configs refer to it as @DATA@.
 """
 import os
 

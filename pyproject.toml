@@ -17,6 +17,9 @@ bbsure-profile = "bbsure.cli:main_profile"
 [tool.setuptools.packages.find]
 include = ["bbsure*"]
 
-# data installed with the package (bbsure/data: CAMB templates of the model)
+# data installed with the package (bbsure/data): CAMB templates of the
+# model, SO SAT bandpasses and beams, hits map and analysis mask, bandpower
+# edges
 [tool.setuptools.package-data]
-bbsure = ["data/camb/*.dat"]
+bbsure = ["data/camb/*.dat", "data/bandpasses/*.txt", "data/beams/*.txt",
+          "data/masks/*.fits", "data/masks/*.fits.gz", "data/*.txt"]
