@@ -12,7 +12,9 @@ Steps, all in <root>/cov/ (root of the section run of the config):
      config (bbsure.so_sims.run_sims), in cov/sims/;
   2. spectra of every simulation with BBPowerSpecter, and the covariance of
      the cross-split coadded spectra with BBPowerSummarizer (the first
-     simulation stands in for the data), in cov/spectra/;
+     simulation stands in for the data), in cov/spectra/; the settings of
+     the spectra in cov/spectra_settings.yml, used for the data sets
+     (bbsure-spectra);
   3. covariance saved in cov/cov_coadded.npy and cov/cov_noise.npy (the
      covariance of the data sacc files cells_coadded.fits and
      cells_noise.fits), to put into the data sets (put_covariance);
@@ -56,10 +58,20 @@ def say(msg):
 
 # ── 2. spectra ────────────────────────────────────────────────────────────
 
-def run_spectra(sims, out, cov, nside, nsplits, log):
-    """BBPowerSpecter on all the sims (directories sims, the first one as
-    the data) and BBPowerSummarizer, in out. cov: section covariance of the
-    config (mask, BBPowerSpecter, BBPowerSummarizer)."""
+def run_spectra(data, out, cov, nside, nsplits, log, sims=(),
+                sims_cells=None):
+    """
+    BBPowerSpecter and BBPowerSummarizer, in out: spectra of the maps in
+    the directory data (cells_all_splits.fits, cells_coadded.fits,
+    cells_noise.fits, cells_coadded_total.fits), with the covariance of
+      sims:       directories of sims whose spectra are computed here
+                  (cells_all_splits_sim<i>.fits, cells_all_sims.txt; those
+                  already there are reused), or
+      sims_cells: list of the spectra of sims already computed.
+    cov: section covariance of the config (mask, BBPowerSpecter,
+    BBPowerSummarizer). The coupling matrices mcm_*.fits already in out are
+    reused.
+    """
     os.makedirs(out, exist_ok=True)
     f = {k: os.path.join(out, v) for k, v in [
         ('config', 'config_spectra.yml'), ('bpass', 'bpass_list.txt'),
@@ -75,7 +87,7 @@ def run_spectra(sims, out, cov, nside, nsplits, log):
     with open(f['beams'], 'w') as fh:
         fh.writelines(f"{DATA_DIR}/beams/beam_{b}.txt\n" for b in BANDS)
     with open(f['splits'], 'w') as fh:
-        fh.writelines(f"{sims[0]}/obs_split{i}of{nsplits}.fits.gz\n"
+        fh.writelines(f"{data}/obs_split{i}of{nsplits}.fits.gz\n"
                       for i in range(1, nsplits + 1))
     with open(f['sims'], 'w') as fh:
         fh.writelines(d + '\n' for d in sims)
@@ -98,6 +110,8 @@ def run_spectra(sims, out, cov, nside, nsplits, log):
             cells_all_splits=out_f['cells_all_splits'],
             cells_all_sims=out_f['cells_all_sims'],
             mcm=os.path.join(out, 'mcm.dum'))
+    if sims_cells:
+        out_f['cells_all_sims'] = sims_cells
     bbpower('BBPowerSummarizer', splits_list=f['splits'],
             bandpasses_list=f['bpass'],
             **{k: out_f[k] for k in ('cells_all_splits', 'cells_all_sims',
@@ -251,7 +265,13 @@ def make_covariance(config):
         say(f"2/4 spectra of {len(sims)} sims (BBPowerSpecter, "
             f"BBPowerSummarizer) in {spectra}; output of BBPower in "
             f"{cov_dir}/cov.log")
-        run_spectra(sims, spectra, cov, c['nside'], c['nsplits'], log)
+        run_spectra(sims[0], spectra, cov, c['nside'], c['nsplits'], log,
+                    sims=sims)
+        # settings of the spectra, for those of the data sets (bbsure-spectra)
+        with open(os.path.join(cov_dir, 'spectra_settings.yml'), 'w') as fh:
+            yaml.safe_dump(dict(cov, nside=c['nside'], nsplits=c['nsplits'],
+                                mask=os.path.abspath(cov['mask'])),
+                           fh, sort_keys=False)
 
         say(f"3/4 covariance: {cov_dir}/cov_coadded.npy, cov_noise.npy")
         save_covariance(spectra, cov_dir)
