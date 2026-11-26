@@ -498,6 +498,7 @@ class DecisionTree:
         rs = fit0.r_summary()
         res = dict(conclusion='upper_limit', model=M0.label,
                    r_95=rs['r_95'], r_med=rs['r_med'],
+                   r_lo1=rs['r_lo1'], r_hi1=rs['r_hi1'],
                    **self._fit_r0(M0, fit0), **self.final_fit(fit0),
                    **self.flags(fit0))
         self.log.node('END', 'put an upper limit on r', 'upper limit', **res)

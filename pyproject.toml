@@ -10,8 +10,9 @@ requires-python = ">=3.9"
 license = {file = "LICENSE"}
 # one install for everything: the analysis needs numpy, scipy, pyyaml (and
 # the BBPower fork, installed separately); bbsure.so_sims also healpy,
-# pysm3, sacc
-dependencies = ["numpy", "scipy", "pyyaml", "healpy", "pysm3", "sacc"]
+# pysm3, sacc; bbsure.products matplotlib, corner
+dependencies = ["numpy", "scipy", "pyyaml", "healpy", "pysm3", "sacc",
+                "matplotlib", "corner"]
 
 [project.scripts]
 bbsure-tree = "bbsure.cli:main_tree"
@@ -20,6 +21,8 @@ bbsure-sims = "bbsure.cli:main_sims"
 bbsure-cov = "bbsure.cli:main_cov"
 bbsure-spectra = "bbsure.cli:main_spectra"
 bbsure-plan = "bbsure.cli:main_plan"
+bbsure-collect = "bbsure.cli:main_collect"
+bbsure-plot = "bbsure.cli:main_plot"
 
 [tool.setuptools.packages.find]
 include = ["bbsure*"]

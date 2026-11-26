@@ -9,11 +9,14 @@ Terminal commands (installed with the package, see pyproject.toml):
     bbsure-cov --config cov_config.yml
     bbsure-spectra --config sims_config.yml
     bbsure-plan --config sims_config.yml
+    bbsure-collect --root <root> [--unblind]
+    bbsure-plot --root <root> [--unblind] [--kind K] [--color C] [--set NAME]
 
 They read the arguments and call the functions of pipeline.py,
 so_sims/maps.py (run_sims), so_sims/covariance.py (make_covariance),
-so_sims/spectra.py (make_spectra) and so_sims/plan.py (make_plan), which can
-also be called directly (e.g. from a notebook).
+so_sims/spectra.py (make_spectra), so_sims/plan.py (make_plan) and
+products/ (collect, make_plots), which can also be called directly (e.g.
+from a notebook).
 """
 import argparse
 
@@ -118,3 +121,41 @@ def main_plan(argv=None):
     ap.add_argument('--config', required=True,
                     help='simulation config (yaml) with the section plan')
     plan.make_plan(ap.parse_args(argv).config)
+
+
+def main_collect(argv=None):
+    import importlib
+    mod = importlib.import_module('bbsure.products.collect')
+    ap = argparse.ArgumentParser(
+        prog='bbsure-collect', description=mod.__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--root', required=True,
+                    help='directory of all the outputs')
+    ap.add_argument('--unblind', action='store_true',
+                    help='add the true r and sky (ONLY at the end of a '
+                         'blind validation)')
+    a = ap.parse_args(argv)
+    mod.collect(a.root, unblind=a.unblind)
+
+
+def main_plot(argv=None):
+    import importlib
+    mod = importlib.import_module('bbsure.products.figures')
+    ap = argparse.ArgumentParser(
+        prog='bbsure-plot', description=mod.make_plots.__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--root', required=True,
+                    help='directory of all the outputs (tables of '
+                         'bbsure-collect in <root>/results)')
+    ap.add_argument('--unblind', action='store_true',
+                    help='figures with the true r (ONLY at the end of a '
+                         'blind validation)')
+    ap.add_argument('--kind', default=None,
+                    help='only the sets of this kind (e.g. rnd, d9s4)')
+    ap.add_argument('--color', default=mod.GREEN,
+                    help='colour of the tree histogram')
+    ap.add_argument('--set', default=None, dest='name',
+                    help='the figures of one set (tree path, corner)')
+    a = ap.parse_args(argv)
+    mod.make_plots(a.root, unblind=a.unblind, kind=a.kind, color=a.color,
+                   name=a.name)
