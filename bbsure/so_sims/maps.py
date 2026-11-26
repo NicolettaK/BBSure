@@ -33,7 +33,7 @@ ONE_OVER_F = {'pessimistic': 0, 'optimistic': 1}   # one_over_f_mode of V3
 def load_sim_config(config, **overrides):
     """
     Parameters of the simulations: config (yaml file or dict, as made by
-    bbsure/run_config.py from the sections maps and covariance / data of a
+    bbsure/read_config.py from the sections maps and covariance / data of a
     run config) with all the keys SIM_KEYS (gaussian_fg only with Gaussian
     foregrounds; the sections run and plan, used by run_sims and
     make_plan, are ignored), the values of overrides in place of those of
@@ -244,7 +244,7 @@ def _run_one(args):
 def run_sims(config, verbose=True, subdir='sims'):
     """
     All the simulations of a config (bbsure-sims, or from Python): a run
-    config (its section data, see bbsure/run_config.py), or the
+    config (its section data, see bbsure/read_config.py), or the
     simulation parameters with a section run,
         root:       directory of all the outputs (outside the repository);
                     the simulations go in <root>/<subdir>/<name> (subdir:
@@ -265,7 +265,7 @@ def run_sims(config, verbose=True, subdir='sims'):
     with nproc = 1 and not blind).
     """
     from multiprocessing import Pool
-    from ..run_config import as_run, data_sims
+    from ..read_config import as_run, data_sims
 
     rc = as_run(config)
     if rc is not None:                  # run config: its section data

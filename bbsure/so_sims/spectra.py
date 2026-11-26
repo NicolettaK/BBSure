@@ -61,7 +61,7 @@ def make_spectra(config, verbose=True):
     sets that failed {name: error}."""
     from multiprocessing import Pool
 
-    from ..run_config import as_run, data_sims
+    from ..read_config import as_run, data_sims
     rc = as_run(config)
     raw = (data_sims(rc) if rc is not None else
            load_yaml(config) if isinstance(config, str) else dict(config))

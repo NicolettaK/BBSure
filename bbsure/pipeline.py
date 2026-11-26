@@ -52,8 +52,8 @@ from .version import code_version
 
 def load_config(config):
     """The tree config: a copy of the dictionary, or the yaml file read; a
-    run config (bbsure/run_config.py) gives its section tree."""
-    from .run_config import as_run, tree_config
+    run config (bbsure/read_config.py) gives its section tree."""
+    from .read_config import as_run, tree_config
     rc = as_run(config)
     if rc is not None:
         return tree_config(rc)

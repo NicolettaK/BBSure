@@ -72,7 +72,7 @@ def draw_plan(plan):
 def make_plan(config):
     """Writes the plan of the config (see above) and returns the path of
     truth/plan.csv. Prints nothing about r or the skies."""
-    from ..run_config import as_run, data_sims
+    from ..read_config import as_run, data_sims
     rc = as_run(config)
     raw = (data_sims(rc) if rc is not None else
            load_yaml(config) if isinstance(config, str) else dict(config))

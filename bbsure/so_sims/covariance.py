@@ -238,7 +238,7 @@ def fiducial_from_model(c, base_config, spectra, out, log):
 def make_covariance(config):
     """All the steps above for the config (yaml file): simulation
     parameters, section run (root, seeds, nproc), section covariance."""
-    from ..run_config import as_run, cov_sims
+    from ..read_config import as_run, cov_sims
     rc = as_run(config)
     raw = (cov_sims(rc) if rc is not None else
            dict(config) if isinstance(config, dict) else load_yaml(config))

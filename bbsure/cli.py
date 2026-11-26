@@ -1,7 +1,7 @@
 """
 Terminal commands (installed with the package, see pyproject.toml). They
 all read the config of the run (one yaml file with a section per step, see
-bbsure/run_config.py and configs/run_example.yml):
+bbsure/read_config.py and configs/run_example.yml):
 
     bbsure-cov      --config run.yml          covariance (section covariance)
     bbsure-plan     --config run.yml          blind plan (data: plan)
@@ -29,7 +29,7 @@ import argparse
 import importlib
 
 from . import pipeline
-from .run_config import as_run, load_run, root_of, run_names, save_copy
+from .read_config import as_run, load_run, root_of, run_names, save_copy
 
 
 def _parser(prog, doc, config_help='config of the run (yaml)'):
