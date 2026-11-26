@@ -8,7 +8,9 @@ version = "0.2.0.dev0"
 description = "Decision tree and profile-likelihood scheme for the foreground modelling of BB analyses with BBPower"
 requires-python = ">=3.9"
 license = {file = "LICENSE"}
-dependencies = ["numpy", "scipy", "pyyaml"]
+# one install for everything: the analysis needs numpy, scipy, pyyaml (and
+# the BBPower fork, installed separately); bbsure.so_sims also healpy, pysm3
+dependencies = ["numpy", "scipy", "pyyaml", "healpy", "pysm3"]
 
 [project.scripts]
 bbsure-tree = "bbsure.cli:main_tree"

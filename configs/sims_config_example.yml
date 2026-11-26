@@ -1,0 +1,64 @@
+# Example config of the simulations (bbsure.so_sims.generate_maps): all the
+# parameters of CMB, foregrounds and noise. All the keys are required; the
+# arguments of generate_maps with the same names override them (e.g. r or
+# pysm, different in each set). @DATA@ = data directory of the package.
+#
+#   from bbsure.so_sims import generate_maps
+#   generate_maps('configs/sims_config_example.yml', seed=1000,
+#                 output_dir='<dir>/s1000', r=0.01)
+
+# ── Maps ──────────────────────────────────────────────────────────────────
+nside: 128           # nside of the output maps (lmax = 3 nside - 1)
+nside_in: 512        # the signal (CMB + foregrounds) is made here, with E and
+                     #   B, then brought to nside (>= 2 nside)
+nsplits: 4           # splits with independent noise
+no_e: false          # test: signal without E modes (removed in the downgrade
+                     #   from nside_in), against the E -> B leakage of the mask
+
+# ── CMB ───────────────────────────────────────────────────────────────────
+r: 0.                # tensor-to-scalar ratio (lensed scalars + r x tensors)
+no_cmb: false        # test: maps without CMB
+
+# ── Foregrounds ───────────────────────────────────────────────────────────
+pysm: null           # PySM presets (e.g. d1s1, d10s5): PySM maps instead of
+                     #   the Gaussian foregrounds below (no moment maps)
+
+# Gaussian foregrounds: power spectra D_ell = A (ell / 80)^alpha at the
+# reference frequency nu0 [uK_CMB^2]; SEDs modified black body (dust) and
+# power law (synchrotron) in K_RJ. Or the path of a yaml file with these
+# keys (e.g. the output of fit_fg_spectra.py).
+gaussian_fg:
+    beta_d:  1.54    # dust spectral index
+    T_d:     20.     # dust temperature [K]
+    nu0_d:   353.    # dust reference frequency [GHz]
+    A_d_EE:  10.     # dust EE amplitude at ell = 80
+    A_d_BB:  5.      # dust BB amplitude at ell = 80
+    alpha_d: -0.42   # slope of the dust D_ell
+    beta_s:  -3.0    # synchrotron spectral index
+    nu0_s:   23.     # synchrotron reference frequency [GHz]
+    A_s_EE:  3.      # synchrotron EE amplitude at ell = 80
+    A_s_BB:  1.5     # synchrotron BB amplitude at ell = 80
+    alpha_s: -0.6    # slope of the synchrotron D_ell
+
+# Spatially varying spectral parameters (Gaussian foregrounds only): maps
+# with C_ell = 1e-6 amp (ell / 80)^gamma, SED applied pixel by pixel at
+# second order; amp = 0: no map. Seeds null: seed + 100000 / 200000 / 300000.
+amp_beta: 0.         # delta-beta of the dust
+gamma_beta: -3.
+beta_seed: null
+amp_beta_s: 0.       # delta-beta of the synchrotron
+gamma_beta_s: -3.
+beta_seed_s: null
+amp_u: 0.            # delta-u of the dust, u = T_d delta(1/T)
+gamma_u: -3.
+u_seed: null
+rho_bu: 0.           # correlation of delta-u with the dust delta-beta
+
+# ── Noise ─────────────────────────────────────────────────────────────────
+sensitivity: goal          # SO V3 SAT: baseline or goal
+one_over_f: pessimistic    # 1/f noise: optimistic or pessimistic
+hits_noise: '@DATA@/masks/norm_nHits_SA_35FOV_G_nside128.fits'
+                           # hits map, the noise follows it (null: uniform)
+kludge: false              # V3 factor for the non-uniform hits (false with
+                           #   hits_noise, otherwise it counts twice)
+no_noise: false            # test: maps without noise
