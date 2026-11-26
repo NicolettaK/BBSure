@@ -40,9 +40,9 @@ tree on the full data), and no T_d moments on MF+UHF, where they are
 degenerate with beta_d (the evidence picked T_d x T_d over beta_d x beta_d
 in all the d10 / d12 skies).
 
-Output: the fits of each split in <runs_dir>/split_<name>/ (result.json:
-its model); in the decision log of the tree the nodes split_fit,
-split_pref, split_model and split_start.
+Output (in `out`, e.g. <run>/split): the fits of each split in
+<out>/<name>/ (conclusion.json: its model); in its decision log the nodes
+split_fit, split_pref, split_model and split_start.
 """
 import copy
 import json
@@ -59,13 +59,15 @@ from .stats import lnB
 class FrequencySplit:
     """
     The frequency split on the data of a tree. tc: tree config (section
-    frequency_split, thresholds, moments: requires); log: the DecisionLog of
-    the tree. run() returns the starting model for analysis B.
+    frequency_split, thresholds, moments: requires); log: its DecisionLog;
+    out: its output directory. run() returns the starting model for
+    analysis B.
     """
 
-    def __init__(self, tc, log):
+    def __init__(self, tc, log, out):
         self.tc = tc
         self.log = log
+        self.out = out
         self.cfg = dict(tc.get('frequency_split') or {})
         # the halves (name, bands, groups) come from the config: nothing here
         # is specific to an experiment
@@ -107,9 +109,9 @@ class FrequencySplit:
     def run_split(self, split):
         """Groups kept in one split."""
         name = split['name']
-        d = os.path.join(self.tc['paths']['runs_dir'], f"split_{name}")
+        d = os.path.join(self.out, name)
         os.makedirs(d, exist_ok=True)
-        out = os.path.join(d, 'result.json')
+        out = os.path.join(d, 'conclusion.json')
         if os.path.isfile(out):
             res = json.load(open(out))
             self.undecided += res['undecided']

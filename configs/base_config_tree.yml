@@ -1,0 +1,131 @@
+# BBPower config of the model used by the decision tree (BBCompSep): all
+# the parameters of the fits and their priors, moments included.
+#
+# The tree makes a copy of it for each fit (bbsure/config.py): the moment
+# spectra of the groups not in the model are switched off (amplitude 0,
+# slope at its central value), r is fixed to 0 in the models with r = 0, T_d
+# is free only with a T_d group (dT11, dT01, dbT11), the sampler and its
+# settings come from the tree config. The moment groups are defined in
+# bbsure/models.py (MOMENT_GROUPS).
+#
+# Moments: formalism of Vacher et al. 2022 (BBPower fork, branch Bsure).
+# Moment maps w_nm = A dbeta^n dp^m (p = 1/T_d, in 1/K); each pair of maps
+# has a spectrum A (ell/80)^alpha in D_ell at nu0 (the units of amp_d_bb and
+# amp_s_bb), with parameters A_<c>_w<nm>w<nm> and alpha_<c>_w<nm>w<nm>.
+# Priors of the moments: amplitudes from sigma_beta <~ 0.45 (dust), <~ 0.5
+# (synchrotron) and Cauchy-Schwarz for the cross spectra; auto spectra >= 0;
+# slopes in [-2, 0.5], like alpha_d and alpha_s.
+#
+# @DATA@: the data directory of BBSure (bbsure/data, or $BBSURE_DATA),
+# replaced when the config is read.
+
+global:
+    nside: 128
+    compute_dell: True
+
+BBCompSep:
+    sampler: 'maximum_likelihood'
+    likelihood_type: 'h&l'  # Hamimeche-Lewis, fiducial = mean of the covariance sims
+    # Hartlap correction of the inverse covariance, estimated from 500 sims
+    # (BBPower >= Bsure-hartlap): h = (500 - 21 - 2) / 499 = 0.956
+    hartlap_nsims: 500
+    r_init: 1.e-3
+    pol_channels: ['B']
+    l_min: 30
+    l_max: 250
+    # sampler settings: defaults only, the tree config sets them for each
+    # fit (sections emcee and evidence: polychord)
+    nwalkers: 32
+    n_iters: 3000
+    nlive: 300
+    nrepeat: 20
+
+    cmb_model:
+        cmb_templates:
+            - "@DATA@/camb/camb_lens_nobb.dat"
+            - "@DATA@/camb/camb_lens_r1.dat"
+        params:
+            r_tensor: ['r_tensor', 'tophat', [-0.02, 0.00, 0.06]]
+            A_lens:   ['A_lens',   'fixed',  [1.0]]
+
+    fg_model:
+        use_moments: False
+        # moment constraints: the covariance of the moment maps is positive
+        # semi-definite at every ell, and a second-order auto spectrum is
+        # <= moments_hierarchy x (first-order auto spectrum)^2 / (amplitude
+        # spectrum of the component)
+        moments_positive: True
+        moments_hierarchy: 10.0
+        component_1:
+            name: Dust
+            sed: Dust
+            cl:
+                BB: ClPowerLaw
+            sed_parameters:
+                beta_d:  ['beta_d', 'Gaussian', [1.54, 0.11]]
+                temp_d:  ['temp',   'tophat',   [10., 20., 40.]]  # fixed at 20 K without a T_d group
+                nu0_d:   ['nu0',    'fixed',    [353.]]
+            cl_parameters:
+                BB:
+                    amp_d_bb:   ['amp',   'tophat', [0., 24., 100.]]  # PySM d1 in the SO patch: A_d_BB ~ 24
+                    alpha_d_bb: ['alpha', 'tophat', [-2., -0.53, 0.5]]
+                    l0_d_bb:    ['ell0',  'fixed',  [80.]]
+            cross:
+                # dust-synchrotron amplitude correlation (PySM templates are correlated)
+                epsilon_ds: ['component_2', 'tophat', [-1., 0., 1.]]
+            moments:
+                # 1st order in beta_d (groups d01, d11)
+                A_d_w00w10:     ['A_w00w10',     'tophat', [-5., 0., 5.]]
+                alpha_d_w00w10: ['alpha_w00w10', 'tophat', [-2., -0.6, 0.5]]
+                A_d_w10w10:     ['A_w10w10',     'tophat', [0., 0.01, 5.]]
+                alpha_d_w10w10: ['alpha_w10w10', 'tophat', [-2., -0.6, 0.5]]
+                # 1st order in p = 1/T_d (groups dT01, dT11), dp in 1/K
+                A_d_w00w01:     ['A_w00w01',     'tophat', [-0.5, 0., 0.5]]
+                alpha_d_w00w01: ['alpha_w00w01', 'tophat', [-2., -0.6, 0.5]]
+                A_d_w01w01:     ['A_w01w01',     'tophat', [0., 1.e-5, 0.025]]
+                alpha_d_w01w01: ['alpha_w01w01', 'tophat', [-2., -0.6, 0.5]]
+                # beta_d x p cross (group dbT11, with d11 and dT11)
+                A_d_w10w01:     ['A_w10w01',     'tophat', [-0.25, 0., 0.25]]
+                alpha_d_w10w01: ['alpha_w10w01', 'tophat', [-2., -0.6, 0.5]]
+                # 2nd order in beta_d (groups d02, d12, d22)
+                A_d_w00w20:     ['A_w00w20',     'tophat', [-5., 0., 5.]]
+                alpha_d_w00w20: ['alpha_w00w20', 'tophat', [-2., -0.6, 0.5]]
+                A_d_w10w20:     ['A_w10w20',     'tophat', [-2.5, 0., 2.5]]
+                alpha_d_w10w20: ['alpha_w10w20', 'tophat', [-2., -0.6, 0.5]]
+                A_d_w20w20:     ['A_w20w20',     'tophat', [0., 0.01, 2.5]]
+                alpha_d_w20w20: ['alpha_w20w20', 'tophat', [-2., -0.6, 0.5]]
+                # dust x synchrotron (groups ds01, ds10, ds11): a moment map of
+                # the dust x one of the synchrotron, in units of sqrt(A_d A_s)
+                A_ds_w00w10:     ['A_w00w10_x_component_2',     'tophat', [-2., 0., 2.]]
+                alpha_ds_w00w10: ['alpha_w00w10_x_component_2', 'tophat', [-2., -0.75, 0.5]]
+                A_ds_w10w00:     ['A_w10w00_x_component_2',     'tophat', [-2., 0., 2.]]
+                alpha_ds_w10w00: ['alpha_w10w00_x_component_2', 'tophat', [-2., -0.75, 0.5]]
+                A_ds_w10w10:     ['A_w10w10_x_component_2',     'tophat', [-1., 0., 1.]]
+                alpha_ds_w10w10: ['alpha_w10w10_x_component_2', 'tophat', [-2., -0.75, 0.5]]
+
+        component_2:
+            name: Synchrotron
+            sed: Synchrotron
+            cl:
+                BB: ClPowerLaw
+            sed_parameters:
+                beta_s: ['beta_pl', 'Gaussian', [-3.0, 0.3]]
+                nu0_s:  ['nu0',     'fixed',    [23.]]
+            cl_parameters:
+                BB:
+                    amp_s_bb:   ['amp',   'tophat', [0., 2., 8.]]
+                    alpha_s_bb: ['alpha', 'tophat', [-2., -0.9, 0.5]]  # PySM s1: alpha_s ~ -0.9, the data push below -1
+                    l0_s_bb:    ['ell0',  'fixed',  [80.]]
+            moments:
+                # 1st order in beta_s (groups s01, s11)
+                A_s_w00w10:     ['A_w00w10',     'tophat', [-2., 0., 2.]]
+                alpha_s_w00w10: ['alpha_w00w10', 'tophat', [-2., -0.9, 0.5]]
+                A_s_w10w10:     ['A_w10w10',     'tophat', [0., 0.01, 1.]]
+                alpha_s_w10w10: ['alpha_w10w10', 'tophat', [-2., -0.9, 0.5]]
+                # 2nd order in beta_s (groups s02, s12, s22)
+                A_s_w00w20:     ['A_w00w20',     'tophat', [-1., 0., 1.]]
+                alpha_s_w00w20: ['alpha_w00w20', 'tophat', [-2., -0.9, 0.5]]
+                A_s_w10w20:     ['A_w10w20',     'tophat', [-0.5, 0., 0.5]]
+                alpha_s_w10w20: ['alpha_w10w20', 'tophat', [-2., -0.9, 0.5]]
+                A_s_w20w20:     ['A_w20w20',     'tophat', [0., 0.01, 0.5]]
+                alpha_s_w20w20: ['alpha_w20w20', 'tophat', [-2., -0.9, 0.5]]

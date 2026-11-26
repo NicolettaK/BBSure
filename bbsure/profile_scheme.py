@@ -26,17 +26,17 @@ instead of with r marginalised.
    (_pl, for the bias) and with r >= 0 (_pl0).
 5. Other parameters: Bayesian posterior (emcee) of the final model with r
    fixed at the minimum of its profile (conditioned on r = r_min), everything
-   else free -> median, 16-84%, sigma in result.json (params_at_rstar).
+   else free -> median, 16-84%, sigma in conclusion.json (params_at_rstar).
 6. Decision: 0 inside the central 3 sigma interval of the posterior from the
    profile (prior of the tree) -> upper limit (r_95 with r >= 0), otherwise
    r detection (median and 68%).
 
-result.json also holds the Bayesian part of the tree (bayes): its final
+conclusion.json also holds the Bayesian part of the tree (bayes): its final
 model, best fit and chi2 (from the conclusion of the tree) and the posterior
 of all the parameters from all its evidence runs.
 
 Output in `out`: the fits, decision_log.{txt,json}, profile_<model>.npz,
-result.json.
+conclusion.json (the result of the scheme).
 """
 import copy
 import glob
@@ -126,16 +126,19 @@ class ProfileScheme:
     n        : points of the initial profile grid
     nproc    : profile points fitted in parallel (one ML each)
     name     : name of the data set in the log (default: basename of out)
+    verbose  : print the log on the screen (it is written to the files in
+               any case)
     """
 
-    def __init__(self, tc, tree_dir, out, n=37, nproc=8, name=None):
+    def __init__(self, tc, tree_dir, out, n=37, nproc=8, name=None,
+                 verbose=True):
         os.makedirs(out, exist_ok=True)
         # a copy: the config of the caller keeps its runs_dir
         tc = copy.deepcopy(tc)
         tc['paths']['runs_dir'] = out
         self.out = out
         self.nproc = nproc
-        self.log = DecisionLog(out)
+        self.log = DecisionLog(out, verbose=verbose)
         self.F = Fitter(BBCompSepRunner(tc, self.log))
         self.R = self.F.R
         th = tc['thresholds']
@@ -151,11 +154,10 @@ class ProfileScheme:
         self.PROF_FITS = {}     # label -> {r of the grid: ML fit}
 
         # ── final model and candidates from the tree ──────────────────────
-        # conclusion_tree.json: written by pipeline.run_tree (conclusion.json
-        # then becomes the final one of the scheme)
-        c = os.path.join(tree_dir, 'conclusion_tree.json')
-        concl = json.load(open(c if os.path.isfile(c) else
-                               os.path.join(tree_dir, 'conclusion.json')))
+        # conclusion of the tree (tree/conclusion.json, written by
+        # pipeline.run_tree)
+        c = os.path.join(tree_dir, 'conclusion.json')
+        concl = json.load(open(c))
         ev = json.load(open(os.path.join(tree_dir, 'decision_log.json')))
         M0 = model_from_label(concl['model'])
         self.M0 = M0
@@ -475,7 +477,7 @@ class ProfileScheme:
 
     # ── the scheme ────────────────────────────────────────────────────────
     def run(self):
-        """Runs the scheme, writes result.json in `out` and returns it."""
+        """Runs the scheme, writes conclusion.json in `out` and returns it."""
         log, R = self.log, self.R
         M0, med, sig = self.M0, self.med, self.sig
 
@@ -572,6 +574,6 @@ class ProfileScheme:
                  **{k: v for k, v in res.items()
                     if k not in ('params_at_rstar', 'best_fit_at_rstar',
                                  'bayes', 'comparison')})
-        json.dump(res, open(os.path.join(self.out, 'result.json'), 'w'),
+        json.dump(res, open(os.path.join(self.out, 'conclusion.json'), 'w'),
                   indent=2)
         return res

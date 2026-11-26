@@ -2,21 +2,31 @@
 The analysis of one data set, as Python functions (the terminal commands
 bbsure-tree and bbsure-profile in cli.py call them):
 
-    run_tree(config)     decision tree, then (with run: profile_scheme: true)
+    run_tree(config, out, name)
+                         decision tree, then (with run: profile_scheme: true)
                          the profile scheme and (with frequency_split) the
-                         frequency split; returns the final result and writes
-                         conclusion.json in runs_dir
+                         frequency split, all in <out>/<name>/
     run_profile(config, tree_dir, out)
-                         profile scheme on a concluded tree; returns its
-                         result and writes result.json in out
+                         profile scheme on a concluded tree, in out
 
 config is the path of a tree config (yaml) or the config already loaded as a
 dictionary (it is not modified).
 
-Output of run_tree in paths: runs_dir: decision_log.{txt,json},
-conclusion.json, one directory per BBCompSep run; with the profile scheme
-also conclusion_tree.json (conclusion of the tree alone) and profile/; with
-an analysis B from the frequency split, <runs_dir>_split/.
+Output of run_tree, in <out>/<name>/ (out: output directory, name: name of
+the run; given as arguments or in the section output of the config, dir and
+name):
+
+    tree/      the decision tree: decision_log.{txt,json}, conclusion.json
+               (its result), one directory per fit
+    profile/   the profile scheme (with run: profile_scheme: true):
+               decision_log.{txt,json}, conclusion.json (its result, with the
+               Bayesian part of the tree), profile_<model>.npz, its fits
+    split/     the frequency split (if run): decision_log.{txt,json},
+               conclusion.json (the check), one directory per split
+               (<split>/conclusion.json: its model) and, if needed, B/ (the
+               analysis B, with its own tree/ and profile/)
+
+Each part writes its conclusion.json only when it is concluded.
 """
 import copy
 import json
@@ -46,180 +56,164 @@ def write_json(obj, fname):
         json.dump(obj, f, indent=2, default=json_default)
 
 
-def run_tree(config, frequency_split=None, run_b=True):
+def run_tree(config, out=None, name=None, frequency_split=None, run_b=True,
+             verbose=True):
     """
     The analysis of one data set: decision tree (+ profile scheme with
-    run: profile_scheme: true).
+    run: profile_scheme: true), in <out>/<name>/.
 
+    out, name        output directory and name of the run. None: from the
+                     config (output: dir, output: name); both are needed.
     frequency_split  True / False: run the frequency split after the
                      analysis (A) or not; None: as in the config
                      (frequency_split: enabled). If it keeps a group that is
                      not in the final model of A, a second analysis (B) starts
-                     from its model, in <runs_dir>_split; A stays the main
-                     result, conclusion.json gets a block frequency_split
-                     with B (model, r, conclusion) and the flags
-                     model_differs / conclusion_changed.
-    run_b            False: the frequency split only as a check (flag), no
-                     analysis B (the block has the groups it keeps that are
-                     not in the final model, extra_groups).
+                     from its model, in split/B; A stays the main result.
+    run_b            False: the frequency split only as a check, no analysis
+                     B (its conclusion lists the groups it keeps that are not
+                     in the final model, extra_groups).
+    verbose          False: nothing printed on the screen (the decision logs
+                     are written to their files in any case).
 
-    Returns the final result (the content of conclusion.json).
+    Returns {'tree': ..., 'profile': ..., 'frequency_split': ...}: the
+    conclusions of the parts that ran (the content of their conclusion.json).
     """
     tc = load_config(config)
-    runs_dir = tc['paths']['runs_dir']
-    os.makedirs(runs_dir, exist_ok=True)
-    log = DecisionLog(runs_dir)
-    final = _analyse(tc, runs_dir, log)
+    output = tc.get('output') or {}
+    out = out or output.get('dir')
+    name = name or output.get('name')
+    if not out or not name:
+        raise ValueError("output directory and name of the run needed: "
+                         "arguments out / name (--out / --name) or "
+                         "output: dir / output: name in the config")
+    run_dir = os.path.join(os.path.expanduser(out), name)
+    res = _run_analysis(tc, run_dir, name, verbose)
+
     if frequency_split is None:
         frequency_split = (tc.get('frequency_split') or {}).get('enabled',
                                                                  False)
     if frequency_split:
-        final['frequency_split'] = _frequency_split_check(tc, runs_dir, log,
-                                                          final, run_b)
-    # conclusion.json only at the very end (a set that has it is concluded)
-    write_json(final, os.path.join(runs_dir, 'conclusion.json'))
-    return final
+        res['frequency_split'] = _frequency_split_check(
+            tc, run_dir, name, res, run_b, verbose)
+    return res
 
 
-def run_profile(config, tree_dir, out, n=37, nproc=None):
+def run_profile(config, tree_dir, out, n=37, nproc=None, verbose=True):
     """
     Profile scheme on the concluded tree in tree_dir, output in out.
     n: points of the initial profile grid; nproc: profile points fitted in
-    parallel (default: environment variable PROFILE_NPROC, else 8).
-    Returns the result (the content of out/result.json).
+    parallel (default: environment variable PROFILE_NPROC, else 8);
+    verbose: False, nothing printed (the log is written to its files).
+    Returns its result (the content of out/conclusion.json).
     """
     tc = load_config(config)
     if nproc is None:
         nproc = int(os.environ.get('PROFILE_NPROC', 8))
-    name = os.path.basename(os.path.normpath(tree_dir))
-    return ProfileScheme(tc, tree_dir, out, n=n, nproc=nproc,
-                         name=name).run()
+    # name of the run in the log: the directory that holds tree/
+    name = os.path.basename(os.path.dirname(os.path.abspath(tree_dir)))
+    return ProfileScheme(tc, tree_dir, out, n=n, nproc=nproc, name=name,
+                         verbose=verbose).run()
 
 
-def _analyse(tc, runs_dir, log, undecided=()):
-    """Tree (+ profile scheme with run: profile_scheme: true) in runs_dir:
-    the final result."""
+def _run_analysis(tc, run_dir, name, verbose, undecided=()):
+    """Tree in run_dir/tree (+ profile scheme in run_dir/profile with
+    run: profile_scheme: true). Returns {'tree': ..., 'profile': ...}."""
+    tree_dir = os.path.join(run_dir, 'tree')
+    os.makedirs(tree_dir, exist_ok=True)
+    tc = copy.deepcopy(tc)
+    tc['paths']['runs_dir'] = tree_dir
+    log = DecisionLog(tree_dir, verbose=verbose)
+    log.info(f"==> Run {name}: output in {run_dir}")
+
     mc = tc.get('moments', {})
     fitter = Fitter(BBCompSepRunner(tc, log),
                     residual_test=mc.get('residual_test', 'aic'))
     dt = DecisionTree(tc, fitter, log)
     dt.undecided.extend(undecided)
-    result = dt.run()
-    log.info("\n==> CONCLUSION")
-    for k, v in result.items():
+    tree = dict(name=name, **dt.run())
+    log.info("\n==> CONCLUSION OF THE TREE")
+    for k, v in tree.items():
         if k != 'best_fit':
             log.info(f"    {k:<18} {fmt(v)}")
+    write_json(tree, os.path.join(tree_dir, 'conclusion.json'))
+    res = dict(tree=tree)
     if not tc['run'].get('profile_scheme', False):
-        return result
+        return res
 
     # ── profile scheme on the concluded tree ──────────────────────────────
-    write_json(result, os.path.join(runs_dir, 'conclusion_tree.json'))
     ps = tc.get('profile_scheme', {})
-    pdir = os.path.join(runs_dir, 'profile')
+    pdir = os.path.join(run_dir, 'profile')
     log.info(f"\n==> Profile scheme in {pdir}")
-    prof = run_profile(tc, runs_dir, pdir, n=ps.get('n', 37),
-                       nproc=ps.get('nproc'))
-    return _final_result(result, prof, log)
+    res['profile'] = run_profile(tc, tree_dir, pdir, n=ps.get('n', 37),
+                                 nproc=ps.get('nproc'), verbose=verbose)
+    _print_summary(res['profile'], log)
+    return res
 
 
-def _final_result(result, prof, log):
-    """conclusion.json with the profile scheme: its conclusion, r from the
-    profile, and both parts (Bayesian = tree, profiled = scheme)."""
-    ul = prof['conclusion'] == 'upper_limit'
-    rkeys = ('r_med', 'r_lo1', 'r_hi1', 'r_95', 'r_lo3', 'r_hi3', 'r_std')
-    final = dict(
-        conclusion=prof['conclusion'], model=prof['model_final'],
-        r_med=prof['r_med_pl'], r_lo1=prof['r_lo1_pl'],
-        r_hi1=prof['r_hi1_pl'], r_std=prof['r_std_pl'],
-        r_95=prof['r_95_pl0'] if ul else None, source='profile scheme',
-        # choices taken with ln B within seed_band errors (also after the
-        # repetitions of the evidence runs), in the tree and in the scheme
-        undecided_tree=result.get('undecided', False),
-        undecided_profile=prof.get('undecided', False),
-        undecided_choices=dict(tree=result.get('undecided_choices', []),
-                               profile=prof.get('undecided_choices', [])),
-        # final model with PTE < pte_flag: it does not describe the data
-        # well (e.g. a foreground outside the moment groups)
-        low_pte_tree=result.get('low_pte', False),
-        low_pte_profile=prof.get('low_pte', False),
-        # Bayesian part: model chosen by the tree, best fit, posterior of
-        # all the parameters (evidence runs), conclusion of the tree
-        bayesian=dict(prof['bayes'], conclusion=result.get('conclusion')),
-        # profiled part: final model, posterior of r from the profile (prior
-        # of the tree; r_95 with r >= 0), best fit at r = r*, posterior of
-        # the other parameters conditioned on r = r* (emcee)
-        profiled=dict(model=prof['model_final'], r_star=prof['r_star_final'],
-                      r_posterior={k: prof[k + '_pl'] for k in rkeys},
-                      r_95_rpos=prof['r_95_pl0'],
-                      r_profile=dict(best=prof['r_best'], lo1=prof['r_lo1'],
-                                     hi1=prof['r_hi1'],
-                                     ul95=prof['r_ul95_profile'],
-                                     dchi2_r0=prof['dchi2_r0']),
-                      best_fit_at_rstar=prof['best_fit_at_rstar'],
-                      chi2_at_rstar=prof['chi2_at_rstar'],
-                      posterior_at_rstar=prof['params_at_rstar'],
-                      conclusion=prof['conclusion'], start=prof['start'],
-                      rejected=prof['rejected']),
-        tree=result)
-
-    b = final['bayesian']
+def _print_summary(prof, log):
+    """Both parts of the result on the screen (and in the log of the tree):
+    Bayesian (tree) and profiled (profile scheme)."""
+    b = prof['bayes']
     log.info("\n==> BAYESIAN PART (tree): " + b['model'] +
              f", chi2 = {b['chi2_ml']:.1f}, conclusion {b['conclusion']}")
     for n, v in b['posterior'].items():
         log.info(f"    {n:<18} best fit {fmt(b['best_fit'].get(n))}   "
                  f"posterior {fmt(v['med'])} [{fmt(v['lo1'])}, "
                  f"{fmt(v['hi1'])}]")
-    p_ = final['profiled']
-    log.info("\n==> PROFILED PART: " + p_['model'] +
-             f", r* = {fmt(p_['r_star'])}, chi2 = {p_['chi2_at_rstar']:.1f}")
-    rp = p_['r_posterior']
+    log.info("\n==> PROFILED PART: " + prof['model_final'] +
+             f", r* = {fmt(prof['r_star_final'])}, "
+             f"chi2 = {prof['chi2_at_rstar']:.1f}")
     log.info(f"    {'r_tensor':<18} posterior from the profile "
-             f"{fmt(rp['r_med'])} [{fmt(rp['r_lo1'])}, {fmt(rp['r_hi1'])}]"
-             f", r_95 (r >= 0) {fmt(p_['r_95_rpos'])}")
-    for n, v in p_['posterior_at_rstar'].items():
-        log.info(f"    {n:<18} best fit {fmt(p_['best_fit_at_rstar'].get(n))}"
-                 f"   posterior | r* {fmt(v['med'])} [{fmt(v['lo1'])}, "
-                 f"{fmt(v['hi1'])}]")
+             f"{fmt(prof['r_med_pl'])} [{fmt(prof['r_lo1_pl'])}, "
+             f"{fmt(prof['r_hi1_pl'])}], r_95 (r >= 0) "
+             f"{fmt(prof['r_95_pl0'])}")
+    for n, v in prof['params_at_rstar'].items():
+        log.info(f"    {n:<18} best fit "
+                 f"{fmt(prof['best_fit_at_rstar'].get(n))}   posterior | r* "
+                 f"{fmt(v['med'])} [{fmt(v['lo1'])}, {fmt(v['hi1'])}]")
     log.info("\n==> FINAL CONCLUSION (profile scheme)")
-    for k in ('conclusion', 'model', 'r_med', 'r_lo1', 'r_hi1', 'r_95'):
-        log.info(f"    {k:<18} {fmt(final[k])}")
-    return final
+    log.info(f"    {'conclusion':<18} {prof['conclusion']}")
+    log.info(f"    {'model':<18} {prof['model_final']}")
+    for k in ('r_med_pl', 'r_lo1_pl', 'r_hi1_pl'):
+        log.info(f"    {k[:-3]:<18} {fmt(prof[k])}")
+    if prof['conclusion'] == 'upper_limit':
+        log.info(f"    {'r_95':<18} {fmt(prof['r_95_pl0'])}")
 
 
-def _frequency_split_check(tc, runs_dir, log, A, run_b):
-    """Frequency split after analysis A; analysis B from its model if it
-    keeps a group that is not in the final model of A (and run_b). Returns
-    the frequency_split block of conclusion.json."""
-    fs = FrequencySplit(tc, log)
+def _frequency_split_check(tc, run_dir, name, A, run_b, verbose):
+    """Frequency split after analysis A, in run_dir/split; analysis B in
+    run_dir/split/B from its model if it keeps a group that is not in the
+    final model of A (and run_b). Returns the conclusion of the check."""
+    split_dir = os.path.join(run_dir, 'split')
+    os.makedirs(split_dir, exist_ok=True)
+    log = DecisionLog(split_dir, verbose=verbose)
+    fs = FrequencySplit(tc, log, split_dir)
     S = fs.run()
-    final_A = model_from_label(A['model'])
-    extra = sorted(S.moments - final_A.moments)
-    out = dict(start=S.label, extra_groups=extra,
+    # final model of A: that of the profile scheme if it ran
+    final_A = A.get('profile') or A['tree']
+    model_A = final_A.get('model_final', final_A.get('model'))
+    extra = sorted(S.moments - model_from_label(model_A).moments)
+    out = dict(start=S.label, model_A=model_A, extra_groups=extra,
                run_b=bool(extra) and run_b, undecided=fs.undecided)
     question = (f"frequency split ({S.label}): anything not in the final "
-                f"model of the analysis ({A['model']})?")
-    if not extra or not run_b:
-        log.node('split_check', question, 'Yes' if extra else 'No',
-                 **(dict(extra=extra) if extra else {}))
-        return out
-    log.node('split_check', question, 'Yes', extra=extra)
-
-    # analysis B: the same, starting from the model of the frequency split
-    dB = runs_dir.rstrip('/') + '_split'
-    os.makedirs(dB, exist_ok=True)
-    tcB = copy.deepcopy(tc)
-    tcB['paths']['runs_dir'] = dB
-    tcB['run']['initial_model'] = S.label
-    logB = DecisionLog(dB)
-    logB.info(f"==> Analysis B: tree from the model of the frequency split, "
-              f"{S.label}")
-    B = _analyse(tcB, dB, logB, undecided=fs.undecided)
-    write_json(B, os.path.join(dB, 'conclusion.json'))
-    keys = ('conclusion', 'model', 'r_med', 'r_lo1', 'r_hi1', 'r_std',
-            'r_95')
-    out.update(b={k: B.get(k) for k in keys}, b_dir=dB,
-               model_differs=B['model'] != A['model'],
-               conclusion_changed=B['conclusion'] != A['conclusion'])
-    log.info("\n==> ANALYSIS B (from the frequency split): "
-             + ', '.join(f"{k} {fmt(B.get(k))}" for k in keys))
+                f"model of the analysis ({model_A})?")
+    log.node('split_check', question, 'Yes' if extra else 'No',
+             **(dict(extra=extra) if extra else {}))
+    if extra and run_b:
+        # analysis B: the same, starting from the model of the split
+        tcB = copy.deepcopy(tc)
+        tcB['run']['initial_model'] = S.label
+        log.info(f"\n==> Analysis B in {split_dir}/B: from the model of the "
+                 f"frequency split, {S.label}")
+        B = _run_analysis(tcB, os.path.join(split_dir, 'B'), name + ' (B)',
+                          verbose, undecided=fs.undecided)
+        final_B = B.get('profile') or B['tree']
+        model_B = final_B.get('model_final', final_B.get('model'))
+        out.update(model_B=model_B, conclusion_B=final_B['conclusion'],
+                   model_differs=model_B != model_A,
+                   conclusion_changed=(final_B['conclusion']
+                                       != final_A['conclusion']))
+        log.info(f"\n==> ANALYSIS B: model {model_B}, conclusion "
+                 f"{final_B['conclusion']}")
+    write_json(out, os.path.join(split_dir, 'conclusion.json'))
     return out
