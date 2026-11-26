@@ -4,7 +4,7 @@ Gaussian foreground power spectra, SED derivatives for the moment maps,
 harmonic downgrade of Q, U maps (with optional removal of the E modes) and
 PySM foregrounds integrated over the bandpasses.
 
-Data files (bandpasses, CAMB spectra) are read from DATA_DIR
+Data files (bandpasses, CAMB spectra) are read from ANCILLARY_DIR
 (bbsure/paths.py). The PySM maps are cached in PYSM_CACHE: the environment
 variable BBSURE_PYSM_CACHE, else ~/.cache/bbsure/pysm (large files, never in
 the package or the repository).
@@ -15,10 +15,10 @@ import re
 import healpy as hp
 import numpy as np
 
-from ..paths import DATA_DIR
-CAMB_NOBB = os.path.join(DATA_DIR, 'camb', 'camb_lens_nobb.dat')
-CAMB_R1 = os.path.join(DATA_DIR, 'camb', 'camb_lens_r1.dat')
-BPASS_DIR = os.path.join(DATA_DIR, 'bandpasses')
+from ..paths import ANCILLARY_DIR
+CAMB_NOBB = os.path.join(ANCILLARY_DIR, 'camb', 'camb_lens_nobb.dat')
+CAMB_R1 = os.path.join(ANCILLARY_DIR, 'camb', 'camb_lens_r1.dat')
+BPASS_DIR = os.path.join(ANCILLARY_DIR, 'bandpasses')
 PYSM_CACHE = os.environ.get('BBSURE_PYSM_CACHE',
                             os.path.expanduser('~/.cache/bbsure/pysm'))
 
@@ -138,7 +138,7 @@ def _d2lnf_du2(nu, nu0, T_d):
 def load_bandpass(band_name):
     """Bandpass of a band (BAND_NAMES): frequencies nu [GHz], transmission
     bnu and frequency steps dnu."""
-    fname = os.path.join(BPASS_DIR, f"{band_name}.txt")
+    fname = os.path.join(BPASS_DIR, f"SO_SAT_{band_name}.txt")
     nu, bnu = np.loadtxt(fname, unpack=True)
     dnu = np.zeros_like(nu)
     dnu[1:] = np.diff(nu)
@@ -418,7 +418,7 @@ def get_pysm_fg(model, nside, nside_in=0, no_e=False, log=None):
                     component_objects=extra or None)
     fg = np.zeros([len(BAND_NAMES), 2, hp.nside2npix(nside)])
     for i, band in enumerate(BAND_NAMES):
-        nu, bnu = np.loadtxt(os.path.join(BPASS_DIR, f"{band}.txt"),
+        nu, bnu = np.loadtxt(os.path.join(BPASS_DIR, f"SO_SAT_{band}.txt"),
                              unpack=True)
         conv = pysm3.utils.bandpass_unit_conversion(nu * u.GHz, bnu,
                                                     u.uK_CMB)

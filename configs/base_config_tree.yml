@@ -16,8 +16,8 @@
 # (synchrotron) and Cauchy-Schwarz for the cross spectra; auto spectra >= 0;
 # slopes in [-2, 0.5], like alpha_d and alpha_s.
 #
-# @DATA@: the data directory of BBSure (bbsure/data, or $BBSURE_DATA),
-# replaced when the config is read.
+# @ANCILLARY@: the ancillary files of BBSure (bbsure/ancillary, or
+# $BBSURE_ANCILLARY), replaced when the config is read.
 
 global:
     nside: 128
@@ -43,8 +43,8 @@ BBCompSep:
 
     cmb_model:
         cmb_templates:
-            - "@DATA@/camb/camb_lens_nobb.dat"
-            - "@DATA@/camb/camb_lens_r1.dat"
+            - "@ANCILLARY@/camb/camb_lens_nobb.dat"
+            - "@ANCILLARY@/camb/camb_lens_r1.dat"
         params:
             r_tensor: ['r_tensor', 'tophat', [-0.02, 0.00, 0.06]]
             A_lens:   ['A_lens',   'fixed',  [1.0]]

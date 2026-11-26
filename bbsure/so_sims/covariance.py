@@ -46,7 +46,7 @@ import yaml
 
 from ..config import build_config, free_param_names, iter_param_entries
 from ..models import Model
-from ..paths import DATA_DIR, load_yaml
+from ..paths import ANCILLARY_DIR, load_yaml
 from ..version import code_version, version_text
 from .maps import load_sim_config, run_sims
 
@@ -84,9 +84,11 @@ def run_spectra(data, out, cov, nside, nsplits, log, sims=(),
                         'BBPowerSummarizer': cov['BBPowerSummarizer']},
                        fh, sort_keys=False)
     with open(f['bpass'], 'w') as fh:
-        fh.writelines(f"{DATA_DIR}/bandpasses/{b}.txt\n" for b in BANDS)
+        fh.writelines(f"{ANCILLARY_DIR}/bandpasses/SO_SAT_{b}.txt\n"
+                      for b in BANDS)
     with open(f['beams'], 'w') as fh:
-        fh.writelines(f"{DATA_DIR}/beams/beam_{b}.txt\n" for b in BANDS)
+        fh.writelines(f"{ANCILLARY_DIR}/beams/SO_SAT_beam_{b}.txt\n"
+                      for b in BANDS)
     with open(f['splits'], 'w') as fh:
         fh.writelines(f"{data}/obs_split{i}of{nsplits}.fits.gz\n"
                       for i in range(1, nsplits + 1))

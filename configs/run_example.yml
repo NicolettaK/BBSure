@@ -13,7 +13,8 @@
 #
 # (bbsure-tree --name <set> for one set, e.g. one job per set on a
 # cluster.) Relative paths: from the directory where the commands run (here
-# the repository). @DATA@ = data directory of the package.
+# the repository). @ANCILLARY@ = ancillary files of the package
+# (bbsure/ancillary).
 
 root: ~/BBSure_runs/example  # directory of all the outputs (outside the
                              #   repository)
@@ -32,7 +33,7 @@ maps:
     noise:                   # SO V3 SAT
         sensitivity: goal    # baseline or goal
         one_over_f: pessimistic   # 1/f noise: optimistic or pessimistic
-        hits: '@DATA@/masks/norm_nHits_SA_35FOV_G_nside128.fits'
+        hits: '@ANCILLARY@/masks/SO_SAT_norm_nHits_SA_35FOV_G_nside128.fits'
                              # hits map, the noise follows it (null:
                              #   uniform)
         kludge: false        # V3 factor for the non-uniform hits (false
@@ -43,10 +44,10 @@ maps:
 
 # ── Spectra: how they are made, the same for everything ───────────────────
 spectra:
-    mask: '@DATA@/masks/mask_hits_C2_7deg_nside128.fits.gz'
+    mask: '@ANCILLARY@/masks/SO_SAT_mask_hits_C2_7deg_nside128.fits.gz'
                              # apodized mask
     BBPowerSpecter:
-        bpw_edges: '@DATA@/bpw_edges_nside128.txt'
+        bpw_edges: '@ANCILLARY@/bpw_edges_nside128.txt'
         purify_B: true
         n_iter: 3
     BBPowerSummarizer:
@@ -66,8 +67,8 @@ covariance:
     # reference frequency nu0 [uK_CMB^2]; SEDs modified black body (dust)
     # and power law (synchrotron) in K_RJ. Or the path of a yaml file with
     # these keys (e.g. the output of fit_fg_spectra.py). Here: fitted on
-    # PySM d1s1 (mask mask_hits_C2_7deg_nside128, nside 128, ell 30-250),
-    # rounded, T_d = 20 K.
+    # PySM d1s1 (mask SO_SAT_mask_hits_C2_7deg_nside128, nside 128,
+    # ell 30-250), rounded, T_d = 20 K.
     gaussian_fg:
         beta_d:  1.54        # dust spectral index
         T_d:     20.         # dust temperature [K]

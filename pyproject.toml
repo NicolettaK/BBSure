@@ -28,10 +28,11 @@ bbsure-page = "bbsure.cli:main_page"
 [tool.setuptools.packages.find]
 include = ["bbsure*"]
 
-# data installed with the package (bbsure/data): CAMB templates of the
+# files installed with the package: bbsure/ancillary (CAMB templates of the
 # model, SO SAT bandpasses and beams, hits map and analysis mask, bandpower
-# edges; the image of the decision tree for the summary page
+# edges) and the image of the decision tree for the summary page
 [tool.setuptools.package-data]
-bbsure = ["data/camb/*.dat", "data/bandpasses/*.txt", "data/beams/*.txt",
-          "data/masks/*.fits", "data/masks/*.fits.gz", "data/*.txt",
+bbsure = ["ancillary/camb/*.dat", "ancillary/bandpasses/*.txt",
+          "ancillary/beams/*.txt", "ancillary/masks/*.fits",
+          "ancillary/masks/*.fits.gz", "ancillary/*.txt",
           "products/flowchart.png"]
