@@ -47,6 +47,7 @@ import yaml
 from ..config import build_config, free_param_names, iter_param_entries
 from ..models import Model
 from ..paths import DATA_DIR, load_yaml
+from ..version import code_version, version_text
 from .maps import load_sim_config, run_sims
 
 BANDS = ['LF1', 'LF2', 'MF1', 'MF2', 'UHF1', 'UHF2']
@@ -261,7 +262,8 @@ def make_covariance(config):
 
     with open(os.path.join(cov_dir, 'cov.log'), 'a') as log:
         log.write(f"\n# {time.strftime('%Y-%m-%d %H:%M:%S')}  "
-                  f"make_covariance, config {os.path.abspath(config)}\n")
+                  f"make_covariance, config {os.path.abspath(config)}\n"
+                  f"# code: {version_text(code_version())}\n")
         say(f"2/4 spectra of {len(sims)} sims (BBPowerSpecter, "
             f"BBPowerSummarizer) in {spectra}; output of BBPower in "
             f"{cov_dir}/cov.log")

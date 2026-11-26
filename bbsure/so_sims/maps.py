@@ -13,6 +13,7 @@ import numpy as np
 import yaml
 
 from ..paths import load_yaml
+from ..version import code_version, version_text
 from . import noise_calc as nc
 from .sky import (BAND_NAMES, check_fg_params, get_beta_cls, get_cmb_spectra,
                   get_dust_beta_derivs, get_dust_u_derivs, get_fg_spectra,
@@ -164,7 +165,8 @@ def open_sims_log(fname, config, blind=False, **overrides):
               f"bbsure.so_sims, config: "
               f"{config if isinstance(config, str) else 'dict'}"
               f", overrides: {_shown(overrides, blind) or 'none'}"
-              f"{', BLIND' if blind else ''}\n# parameters:\n#   "
+              f"{', BLIND' if blind else ''}\n# code: "
+              f"{version_text(code_version())}\n# parameters:\n#   "
               + yaml.safe_dump(c, sort_keys=False).rstrip()
               .replace('\n', '\n#   ') + '\n')
     log.flush()

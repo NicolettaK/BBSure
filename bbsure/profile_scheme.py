@@ -58,6 +58,7 @@ from .log import DecisionLog
 from .models import (MOMENT_GROUPS, amp_name,
                      model_from_label, requirements_met, slope_name)
 from .runner import BBCompSepRunner, equal_weights_file, evidence_run_dir
+from .version import code_version
 
 # at the edges the profile must rise at least this much (4 sigma): needed
 # for the 3 sigma intervals of the posterior
@@ -574,6 +575,7 @@ class ProfileScheme:
                  **{k: v for k, v in res.items()
                     if k not in ('params_at_rstar', 'best_fit_at_rstar',
                                  'bayes', 'comparison')})
+        res['code'] = code_version()
         json.dump(res, open(os.path.join(self.out, 'conclusion.json'), 'w'),
                   indent=2)
         return res

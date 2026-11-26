@@ -15,6 +15,7 @@ from ..models import MOMENT_GROUPS, model_from_label
 
 INK = '#5a5a5a'
 GREEN = '#3a9e6f'          # default colour of the tree histograms
+SMALL = (7., 5.2)          # size of the one-panel figures (inches)
 
 
 def _style():
@@ -82,7 +83,7 @@ def plot_bias_hist(root, out_dir, kind=None, color=GREEN):
         return
 
     plt = _style()
-    fig, ax = plt.subplots(figsize=(7.5, 4.8))
+    fig, ax = plt.subplots(figsize=SMALL)
     bins = np.arange(-4, 4.01, 0.5)
     x = np.linspace(-4, 4, 400)
     norm = len(bt) * (bins[1] - bins[0])
@@ -294,7 +295,7 @@ def plot_r_vs_true(root, out_dir, kind=None, part='tree'):
 
     C_DET, C_UL = '#2a6fdb', '#d9822b'
     plt = _style()
-    fig, ax = plt.subplots(figsize=(6.5, 5.6))
+    fig, ax = plt.subplots(figsize=SMALL)
     xmax = t.max() * 1.05 + 1
     ymin = min(-2., (m - s).min() - 1)
     ymax = (m + s).max() * 1.03 + 1
@@ -360,22 +361,35 @@ def r0_grade(lnb, err):
     return '✗' if lnb > -b else '✗✗'
 
 
-def set_r0_flag(tree_dir):
-    """r = 0 flag of a set: the highest grade among the evidence
-    comparisons M_1,0 vs M_0,r of the tree (decision log, nodes pref) and
-    the final model with r = 0 vs r free (conclusion, -lnB_rfree_vs_r0)."""
+def r0_comparisons(tree_dir):
+    """The comparisons with r = 0 of a set that enter its r = 0 flag:
+    [{what, lnB, lnB_err, grade}] for the evidence comparisons M_1,0 vs
+    M_0,r of the tree (decision log, nodes pref) and the final model with
+    r = 0 vs r free (conclusion, -lnB_rfree_vs_r0); lnB > 0: r = 0
+    preferred."""
     import json
     with open(os.path.join(tree_dir, 'decision_log.json')) as f:
         log = json.load(f)
     with open(os.path.join(tree_dir, 'conclusion.json')) as f:
         c = json.load(f)
-    gs = [r0_grade(e['lnB'], e.get('lnB_err')) for e in log
-          if e.get('node') == 'pref'
-          and e.get('question', '').startswith('Is M_1,0 (')
-          and 'lnB' in e and not e.get('method')]
+    out = [dict(what=e['question'], lnB=e['lnB'], lnB_err=e.get('lnB_err'),
+                grade=r0_grade(e['lnB'], e.get('lnB_err')))
+           for e in log if e.get('node') == 'pref'
+           and e.get('question', '').startswith('Is M_1,0 (')
+           and 'lnB' in e and not e.get('method')]
     if c.get('lnB_rfree_vs_r0') is not None:
-        gs.append(r0_grade(-c['lnB_rfree_vs_r0'], c.get('lnB_err')))
-    return max(gs, key=lambda g: GRADE_RANK[g], default='')
+        x = -c['lnB_rfree_vs_r0']
+        out.append(dict(what=f"final model {c.get('model')} with r = 0 vs "
+                             "r free", lnB=x, lnB_err=c.get('lnB_err'),
+                        grade=r0_grade(x, c.get('lnB_err'))))
+    return out
+
+
+def set_r0_flag(tree_dir):
+    """r = 0 flag of a set: the highest grade among its comparisons with
+    r = 0 (r0_comparisons)."""
+    return max((x['grade'] for x in r0_comparisons(tree_dir)),
+               key=lambda g: GRADE_RANK[g], default='')
 
 
 def plot_r0flag(root, out_dir, unblind=False, kind=None, part='tree'):
@@ -887,7 +901,7 @@ def wrap(lines):
     return out
 
 
-FLAG_COLORS = {'≈': ('#f2c94c', '#b8901a'), 'PTE': ('#f6b26b', '#b45f06'),
+FLAG_COLORS = {'≈': ('#f2c94c', '#b8901a'), 'PTE': ('#d9534f', '#a52a26'),
                'r=0': ('#b4a7d6', '#674ea7')}
 
 
@@ -926,7 +940,8 @@ def draw_column(ax, items, x0, title, num_color='#2a6fdb'):
         for fl in reversed(flags):
             fc, ec = FLAG_COLORS.get(fl.split()[0], FLAG_COLORS['≈'])
             t = ax.text(xb, y, fl, ha='right', va='center', fontsize=8.5,
-                        fontweight='bold', color='#1b1b1b', zorder=5,
+                        fontweight='bold', zorder=5,
+                        color='#fff' if fl == 'PTE' else '#1b1b1b',
                         bbox=dict(boxstyle='round,pad=0.25,rounding_size=0.6',
                                   fc=fc, ec=ec, lw=0.8))
             # next badge to the left of this one (its width from the renderer)

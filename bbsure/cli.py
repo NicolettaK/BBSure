@@ -11,12 +11,14 @@ Terminal commands (installed with the package, see pyproject.toml):
     bbsure-plan --config sims_config.yml
     bbsure-collect --root <root> [--unblind]
     bbsure-plot --root <root> [--unblind] [--kind K] [--color C] [--set NAME]
+    bbsure-page --root <root> [--unblind] [--config tree_config.yml]
+                [--title T] [--notes notes.html] [--no-set-figures]
 
 They read the arguments and call the functions of pipeline.py,
 so_sims/maps.py (run_sims), so_sims/covariance.py (make_covariance),
 so_sims/spectra.py (make_spectra), so_sims/plan.py (make_plan) and
-products/ (collect, make_plots), which can also be called directly (e.g.
-from a notebook).
+products/ (collect, make_plots, make_page), which can also be called
+directly (e.g. from a notebook).
 """
 import argparse
 
@@ -159,3 +161,27 @@ def main_plot(argv=None):
     a = ap.parse_args(argv)
     mod.make_plots(a.root, unblind=a.unblind, kind=a.kind, color=a.color,
                    name=a.name)
+
+
+def main_page(argv=None):
+    import importlib
+    mod = importlib.import_module('bbsure.products.page')
+    ap = argparse.ArgumentParser(
+        prog='bbsure-page', description=mod.__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--root', required=True,
+                    help='directory of all the outputs')
+    ap.add_argument('--unblind', action='store_true',
+                    help='with the true r and skies (ONLY at the end of a '
+                         'blind validation)')
+    ap.add_argument('--config', default=None,
+                    help='tree config of the analyses: tables of the priors')
+    ap.add_argument('--title', default=None, help='default: name of root')
+    ap.add_argument('--notes', default=None,
+                    help='html fragment with notes on the run')
+    ap.add_argument('--no-set-figures', action='store_true',
+                    help='no figures of the single sets (faster)')
+    a = ap.parse_args(argv)
+    mod.make_page(a.root, unblind=a.unblind, tree_config=a.config,
+                  title=a.title, notes=a.notes,
+                  set_figures=not a.no_set_figures)

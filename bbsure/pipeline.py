@@ -47,6 +47,7 @@ from .models import model_from_label
 from .profile_scheme import ProfileScheme
 from .runner import BBCompSepRunner
 from .tree import DecisionTree
+from .version import code_version
 
 
 def load_config(config):
@@ -179,7 +180,7 @@ def _run_analysis(tc, run_dir, name, verbose, undecided=()):
                     residual_test=mc.get('residual_test', 'aic'))
     dt = DecisionTree(tc, fitter, log)
     dt.undecided.extend(undecided)
-    tree = dict(name=name, **dt.run())
+    tree = dict(name=name, **dt.run(), code=code_version())
     log.info("\n==> CONCLUSION OF THE TREE")
     for k, v in tree.items():
         if k != 'best_fit':
@@ -243,7 +244,8 @@ def _frequency_split_check(tc, run_dir, name, A, run_b, verbose):
     model_A = final_A.get('model_final', final_A.get('model'))
     extra = sorted(S.moments - model_from_label(model_A).moments)
     out = dict(start=S.label, model_A=model_A, extra_groups=extra,
-               run_b=bool(extra) and run_b, undecided=fs.undecided)
+               run_b=bool(extra) and run_b, undecided=fs.undecided,
+               code=code_version())
     question = (f"frequency split ({S.label}): anything not in the final "
                 f"model of the analysis ({model_A})?")
     log.node('split_check', question, 'Yes' if extra else 'No',
