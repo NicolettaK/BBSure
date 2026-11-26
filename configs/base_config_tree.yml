@@ -24,7 +24,8 @@ global:
     compute_dell: True
 
 BBCompSep:
-    sampler: 'maximum_likelihood'
+    sampler: 'maximum_likelihood'   # replaced in every fit (bbsure/config.py:
+                                    #   ML, evidence, emcee, ...)
     likelihood_type: 'h&l'  # Hamimeche-Lewis, fiducial = mean of the covariance sims
     # Hartlap correction of the inverse covariance, estimated from 500 sims
     # (BBPower >= Bsure-hartlap): h = (500 - 21 - 2) / 499 = 0.956
@@ -33,8 +34,8 @@ BBCompSep:
     pol_channels: ['B']
     l_min: 30
     l_max: 250
-    # sampler settings: defaults only, the tree config sets them for each
-    # fit (sections emcee and evidence: polychord)
+    # sampler settings: replaced in every fit by those of the run config
+    # (tree: emcee and evidence)
     nwalkers: 32
     n_iters: 3000
     nlive: 300

@@ -1,13 +1,12 @@
 """
 Spectra of the simulated data sets, the input of the tree:
 
-    bbsure-spectra --config sims_config.yml
+    bbsure-spectra --config run.yml
 or from Python:
     from bbsure.so_sims import make_spectra
-    make_spectra('sims_config.yml')
+    make_spectra('run.yml')
 
-The config is the one of bbsure-sims: for every simulation of its section
-run, the maps in <root>/sims/<name> give the data vector in
+For every data set of the section data of the run config, the maps in <root>/sims/<name> give the data vector in
 <root>/spectra/<name>/ (cells_coadded.fits, cells_noise.fits, read by the
 tree). Same BBPower settings and coupling matrices as the covariance
 (bbsure-cov, run before with the same root: <root>/cov/), and the
@@ -62,7 +61,10 @@ def make_spectra(config, verbose=True):
     sets that failed {name: error}."""
     from multiprocessing import Pool
 
-    raw = load_yaml(config) if isinstance(config, str) else dict(config)
+    from ..run_config import as_run, data_sims
+    rc = as_run(config)
+    raw = (data_sims(rc) if rc is not None else
+           load_yaml(config) if isinstance(config, str) else dict(config))
     run = raw['run']
     sims, _ = sims_of_run(run)
     c = load_sim_config(raw)

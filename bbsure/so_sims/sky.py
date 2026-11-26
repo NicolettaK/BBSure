@@ -29,8 +29,8 @@ H_OVER_KB_CMB = 0.017608676067   # h/(kB * TCMB)  [1/GHz]
 H_OVER_KB = 0.04799243           # h/kB            [K/GHz]
 
 # ── Parameters of the Gaussian foregrounds ────────────────────────────────
-# Section gaussian_fg of the simulation config (configs/
-# sims_config_example.yml, where they are described), or a separate yaml
+# Key gaussian_fg of the simulation parameters (configs/run_example.yml,
+# where they are described), or a separate yaml
 # file (load_fg_params, e.g. the output of fit_fg_spectra.py); passed as a
 # dict (params) to the functions below. Dust: beta_d, T_d, nu0_d, A_d_EE,
 # A_d_BB, alpha_d; synchrotron: beta_s, nu0_s, A_s_EE, A_s_BB, alpha_s.

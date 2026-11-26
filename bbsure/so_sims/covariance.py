@@ -1,11 +1,11 @@
 """
 Covariance of the data vector from Gaussian simulations, everything from a
-config (e.g. configs/cov_config_example.yml):
+run config (section covariance, e.g. configs/run_example.yml):
 
-    bbsure-cov --config cov_config.yml
+    bbsure-cov --config run.yml
 or from Python:
     from bbsure.so_sims import make_covariance
-    make_covariance('cov_config.yml')
+    make_covariance('run.yml')
 
 Steps, all in <root>/cov/ (root of the section run of the config):
   1. simulations: the seeds of the section run with the parameters of the
@@ -238,13 +238,17 @@ def fiducial_from_model(c, base_config, spectra, out, log):
 def make_covariance(config):
     """All the steps above for the config (yaml file): simulation
     parameters, section run (root, seeds, nproc), section covariance."""
-    raw = load_yaml(config)
+    from ..run_config import as_run, cov_sims
+    rc = as_run(config)
+    raw = (cov_sims(rc) if rc is not None else
+           dict(config) if isinstance(config, dict) else load_yaml(config))
+    label = config if isinstance(config, str) else 'dict'
     if 'covariance' not in raw:
-        raise KeyError(f"{config}: section covariance missing")
+        raise KeyError(f"{label}: section covariance missing")
     cov = raw.pop('covariance')
     for k in ('mask', 'BBPowerSpecter', 'BBPowerSummarizer', 'fiducial'):
         if k not in cov:
-            raise KeyError(f"{config}: covariance: {k} missing")
+            raise KeyError(f"{label}: covariance: {k} missing")
     if cov['fiducial'] not in ('sims', 'model'):
         raise ValueError("covariance: fiducial must be sims or model")
     c = load_sim_config(raw)
@@ -262,7 +266,8 @@ def make_covariance(config):
 
     with open(os.path.join(cov_dir, 'cov.log'), 'a') as log:
         log.write(f"\n# {time.strftime('%Y-%m-%d %H:%M:%S')}  "
-                  f"make_covariance, config {os.path.abspath(config)}\n"
+                  f"make_covariance, config "
+                  f"{os.path.abspath(label) if label != 'dict' else label}\n"
                   f"# code: {version_text(code_version())}\n")
         say(f"2/4 spectra of {len(sims)} sims (BBPowerSpecter, "
             f"BBPowerSummarizer) in {spectra}; output of BBPower in "

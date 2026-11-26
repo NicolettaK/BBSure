@@ -2,12 +2,12 @@
 Blind plan of a validation: which data sets, with which r and which sky,
 written where nobody looks until the end.
 
-    bbsure-plan --config sims_config.yml
+    bbsure-plan --config run.yml
 or from Python:
     from bbsure.so_sims import make_plan
-    make_plan('sims_config.yml')
+    make_plan('run.yml')
 
-From the section plan of the config:
+From the section data: plan of the run config (configs/run_example.yml):
     n_sets:    number of data sets (simulations), seeds seed0 ...
     seed0:     seed of the first one (the covariance sims use other seeds)
     n_r0:      how many of them with r = 0 (chosen at random)
@@ -72,7 +72,10 @@ def draw_plan(plan):
 def make_plan(config):
     """Writes the plan of the config (see above) and returns the path of
     truth/plan.csv. Prints nothing about r or the skies."""
-    raw = load_yaml(config) if isinstance(config, str) else dict(config)
+    from ..run_config import as_run, data_sims
+    rc = as_run(config)
+    raw = (data_sims(rc) if rc is not None else
+           load_yaml(config) if isinstance(config, str) else dict(config))
     if 'plan' not in raw:
         raise KeyError("Simulation config: section plan missing")
     root = os.path.abspath(os.path.expanduser(raw['run']['root']))

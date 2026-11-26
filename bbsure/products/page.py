@@ -2,8 +2,8 @@
 Summary page of the analyses of a root (one data set or the many sets of a
 validation), built only from what is in the root:
 
-    bbsure-page --root <root> [--unblind] [--config tree_config.yml]
-                [--title "..."] [--notes notes.html]
+    bbsure-page --config run.yml [--unblind] [--title "..."]
+                [--notes notes.html]
 or from Python:
     from bbsure.products import make_page
     make_page('<root>')
@@ -15,8 +15,9 @@ can go as it is on a web server). Sections:
   - setup: the parameters of the simulations (<root>/sims/sims_config.yml)
     and of the plan (r and skies hidden if blind);
   - the decision tree (image of docs/flowcharts/tree_steps.html);
-  - priors of the model (with --config: the BBPower model of the tree
-    config, base parameters and moment spectra, with the groups each needs);
+  - priors of the model (the BBPower model of the section tree of the
+    run config: base parameters and moment spectra, with the groups each
+    needs);
   - summary per kind of set, tree and profile scheme (if it ran):
     detections, upper limits, low PTE, undecided choices, r = 0 flags; when
     unblinded also mean bias, coverage and false detections at r = 0;
@@ -41,7 +42,6 @@ from .figures import (GRADE_COL, GRADE_RANK, make_plots, r0_comparisons,
 from ..models import MOMENT_GROUPS
 from ..version import version_text
 
-PTE_FLAG = 0.01
 
 
 def _f(r, k):
@@ -154,13 +154,18 @@ def _prior_text(entry):
     return f'{entry[1]} {v}'
 
 
-def prior_tables(tree_config):
+def prior_tables(config):
     """Two html tables: base parameters, moment spectra (amplitude prior
-    and the groups each needs)."""
+    and the groups each needs), from the BBPower model of the tree (run
+    config, or tree config); None if there is none."""
     from ..config import iter_param_entries
     from ..paths import load_yaml
-    tc = load_yaml(tree_config)
-    base = load_yaml(tc['paths']['base_config'])
+    from ..pipeline import load_config
+    try:
+        tc = load_config(config)
+        base = load_yaml(tc['paths']['base_config'])
+    except KeyError:                    # no section tree / no base_config
+        return None
     entries = iter_param_entries(base['BBCompSep'])
     # moment amplitude -> (group, groups it needs)
     amp = {f"A_{G['pref']}_{s}": (g, G['requires'])
@@ -204,8 +209,9 @@ def _summary_rows(rows, unblind, med, std, lo1, hi1, r95):
     for k, sel in groups:
         n = len(sel)
         det = sum(r['conclusion'] == 'r_detection' for r in sel)
-        low = sum(_f(r, 'pte_at_rstar' if 'pte_at_rstar' in r else 'pte')
-                  < PTE_FLAG for r in sel)
+        # low PTE: flagged by the tree / profile scheme (PTE of the final
+        # model < pte_flag of the tree config)
+        low = sum(str(r.get('low_pte')) == '1' for r in sel)
         und = sum(str(r.get('undecided')) == '1' for r in sel)
         cells = [k, n, det, n - det, low, und]
         if unblind:
@@ -234,7 +240,7 @@ def _summary_table(rows, unblind, part):
     from .figures import R_COLS
     c = R_COLS[part]
     head = ['kind', 'sets', 'detections', 'upper limits',
-            f'PTE < {PTE_FLAG}', 'undecided']
+            'low PTE', 'undecided']
     if unblind:
         head += ['bias (r−r<sub>true</sub>)/σ', 'true r in 68% (det.)',
                  'true r < r<sub>95</sub> (UL)', 'false det. at r = 0']
@@ -328,7 +334,7 @@ details.fig { margin:8px 0 } details.fig summary { cursor:pointer;
 .flag { display:inline-block; padding:0 6px; border-radius:9px;
   font-size:.78rem; margin-right:3px; border:1px solid var(--line) }
 /* same colours as the badges of the tree path (figures.FLAG_COLORS) */
-.flag.pte { background:#d9534f; border-color:#a52a26; color:#fff }
+.flag.pte { background:#7b4fd6; border-color:#5a34a8; color:#fff }
 .flag.und { background:#f2c94c; border-color:#b8901a; color:#1b1b1b }
 tr.detail td { white-space:normal; background:var(--bg) }
 .detail .imgs { display:grid; gap:12px; grid-template-columns:1fr }
@@ -486,15 +492,18 @@ def _set_detail(root, name, t, p):
                 if cp.get('rejected') else ''))
         if cp.get('model_tree') and cp['model_tree'] != cp['model_final']:
             item('model of the tree', _m(cp['model_tree']))
-    # PTE flag
+    # PTE flag: set by the tree / profile scheme (pte_flag of the config)
     ptes = []
     if ct and ct.get('pte') is not None:
-        ptes.append(f"tree, final model: {ct['pte']:.3g}")
+        ptes.append(f"tree, final model: {ct['pte']:.3g}"
+                    + (' (low)' if ct.get('low_pte') else ''))
     if cp and cp.get('pte_at_rstar') is not None:
         ptes.append(f"profile scheme, final model at r<sup>*</sup>: "
-                    f"{cp['pte_at_rstar']:.3g}")
+                    f"{cp['pte_at_rstar']:.3g}"
+                    + (' (low)' if cp.get('low_pte') else ''))
     if ptes:
-        item(f'PTE flag (&lt; {PTE_FLAG})', '; '.join(ptes))
+        item('PTE flag (PTE &lt; pte_flag of the tree config)',
+             '; '.join(ptes))
     # undecided choices
     und = ([f'tree: {x}' for x in _choices(ct)]
            + [f'profile scheme: {x}' for x in _choices(cp)])
@@ -587,7 +596,7 @@ def _set_data(root, tree, prof, unblind, page_sets):
             low = (unblind and rt == rt and conc == 'r_detection'
                    and 0 < rt < 3e-3)
             fl = []
-            if _f(r, pte) < PTE_FLAG:
+            if str(r.get('low_pte')) == '1':
                 fl.append('pte')
             if str(r.get(und)) == '1':
                 fl.append('und')
@@ -782,8 +791,9 @@ def make_page(root, unblind=False, tree_config=None, title=None,
                      'of the boxes in the path of each set</figcaption>'
                      '</figure></div></section>')
 
-    if tree_config:
-        tb, tm = prior_tables(tree_config)
+    pt = prior_tables(tree_config) if tree_config else None
+    if pt:
+        tb, tm = pt
         parts.append('<section class="grid2"><div><h2>Priors: base model'
                      f'</h2>{tb}</div><div><h2>Priors: moment spectra</h2>'
                      f'{tm}</div></section>')
@@ -844,7 +854,7 @@ def make_page(root, unblind=False, tree_config=None, title=None,
     js = (f'const D = {json.dumps(data)};\n'
           f'const UNBLIND = {json.dumps(bool(unblind))};\n'
           f'const PROF = {json.dumps(prof is not None)};\n'
-          f'const PTE_FLAG = {PTE_FLAG};\n'
+
           f'const GCOL = {json.dumps(GRADE_COL)};\n' + JS)
 
     doc = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'

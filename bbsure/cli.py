@@ -1,45 +1,72 @@
 """
-Terminal commands (installed with the package, see pyproject.toml):
+Terminal commands (installed with the package, see pyproject.toml). They
+all read the config of the run (one yaml file with a section per step, see
+bbsure/run_config.py and configs/run_example.yml):
 
-    bbsure-tree --config tree_config.yml [--root <dir>] [--name <set>]
-                [--frequency-split [--no-b]] [--quiet]
-    bbsure-profile --config tree_config.yml [--root <dir>] [--name <set>]
-                   [--n 37] [--nproc 8] [--quiet]
-    bbsure-sims --config sims_config.yml [--quiet]
-    bbsure-cov --config cov_config.yml
-    bbsure-spectra --config sims_config.yml
-    bbsure-plan --config sims_config.yml
-    bbsure-collect --root <root> [--unblind]
-    bbsure-plot --root <root> [--unblind] [--kind K] [--color C] [--set NAME]
-    bbsure-page --root <root> [--unblind] [--config tree_config.yml]
-                [--title T] [--notes notes.html] [--no-set-figures]
+    bbsure-cov      --config run.yml          covariance (section covariance)
+    bbsure-plan     --config run.yml          blind plan (data: plan)
+    bbsure-sims     --config run.yml [--quiet]   maps of the data sets (data)
+    bbsure-spectra  --config run.yml [--quiet]   their spectra
+    bbsure-tree     --config run.yml [--name SET] [--root DIR]
+                    [--frequency-split [--no-b]] [--quiet]
+                    the analysis (section tree): one set, or all the sets
+                    with spectra in <root>/spectra
+    bbsure-profile  --config run.yml [--name SET] [--n 37] [--nproc 8]
+                    [--quiet]   profile scheme on concluded trees
+    bbsure-collect  --config run.yml [--unblind]      tables
+    bbsure-plot     --config run.yml [--unblind] [--kind K] [--color C]
+                    [--set NAME]                      figures
+    bbsure-page     --config run.yml [--unblind] [--title T]
+                    [--notes notes.html] [--no-set-figures]   summary page
 
-They read the arguments and call the functions of pipeline.py,
-so_sims/maps.py (run_sims), so_sims/covariance.py (make_covariance),
-so_sims/spectra.py (make_spectra), so_sims/plan.py (make_plan) and
-products/ (collect, make_plots, make_page), which can also be called
-directly (e.g. from a notebook).
+Each command keeps a copy of the config in <root>/run_config.yml. They call
+the functions of pipeline.py, so_sims/ (run_sims, make_covariance,
+make_spectra, make_plan) and products/ (collect, make_plots, make_page),
+which take the same config and can also be called directly (e.g. from a
+notebook).
 """
 import argparse
+import importlib
 
 from . import pipeline
+from .run_config import as_run, load_run, root_of, run_names, save_copy
 
 
-def _root_name(ap):
-    ap.add_argument('--root', default=None,
-                    help='directory of all the outputs (default: root in '
-                         'the config)')
-    ap.add_argument('--name', default=None,
-                    help='name of the data set, the output goes in '
-                         '<root>/runs/<name> (default: name in the config)')
+def _parser(prog, doc, config_help='config of the run (yaml)'):
+    ap = argparse.ArgumentParser(
+        prog=prog, description=doc,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--config', required=True, help=config_help)
+    return ap
+
+
+def _keep(config):
+    """Copy of a run config in its root (nothing for the other configs)."""
+    rc = as_run(config)
+    if rc is not None:
+        save_copy(rc, config)
+    return rc
+
+
+def _names(rc, name):
+    """The sets to analyse: name, or all those with spectra in <root>."""
+    if name or rc is None:
+        return [name]
+    names = run_names(rc)
+    if not names:
+        raise SystemExit(f"no data set with spectra in {root_of(rc)}/spectra"
+                         " (bbsure-spectra), and no --name")
+    return names
 
 
 def main_tree(argv=None):
-    ap = argparse.ArgumentParser(
-        prog='bbsure-tree', description=pipeline.run_tree.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--config', required=True, help='tree config (yaml)')
-    _root_name(ap)
+    ap = _parser('bbsure-tree', pipeline.run_tree.__doc__)
+    ap.add_argument('--name', default=None,
+                    help='data set (default: all the sets with spectra in '
+                         '<root>/spectra, one after the other)')
+    ap.add_argument('--root', default=None,
+                    help='directory of all the outputs (default: root in '
+                         'the config)')
     ap.add_argument('--frequency-split', action='store_true', default=None,
                     help='frequency split after the analysis (default: as '
                          'frequency_split: enabled in the config)')
@@ -50,17 +77,21 @@ def main_tree(argv=None):
                     help='print nothing (the decision log is written to its '
                          'files anyway)')
     a = ap.parse_args(argv)
-    pipeline.run_tree(a.config, root=a.root, name=a.name,
-                      frequency_split=a.frequency_split, run_b=not a.no_b,
-                      verbose=not a.quiet)
+    rc = _keep(a.config)
+    for name in _names(rc, a.name):
+        pipeline.run_tree(a.config, root=a.root, name=name,
+                          frequency_split=a.frequency_split,
+                          run_b=not a.no_b, verbose=not a.quiet)
 
 
 def main_profile(argv=None):
-    ap = argparse.ArgumentParser(
-        prog='bbsure-profile', description=pipeline.run_profile.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--config', required=True, help='tree config (yaml)')
-    _root_name(ap)
+    ap = _parser('bbsure-profile', pipeline.run_profile.__doc__)
+    ap.add_argument('--name', default=None,
+                    help='data set (default: all the sets with spectra in '
+                         '<root>/spectra)')
+    ap.add_argument('--root', default=None,
+                    help='directory of all the outputs (default: root in '
+                         'the config)')
     ap.add_argument('--n', type=int, default=None,
                     help='points of the initial profile grid (default: '
                          'profile_scheme: n of the config, else 37)')
@@ -72,83 +103,71 @@ def main_profile(argv=None):
                     help='print nothing (the log is written to its files '
                          'anyway)')
     a = ap.parse_args(argv)
-    pipeline.run_profile(a.config, root=a.root, name=a.name, n=a.n,
-                         nproc=a.nproc, verbose=not a.quiet)
+    rc = _keep(a.config)
+    for name in _names(rc, a.name):
+        pipeline.run_profile(a.config, root=a.root, name=name, n=a.n,
+                             nproc=a.nproc, verbose=not a.quiet)
 
 
 def main_sims(argv=None):
     from .so_sims.maps import run_sims
-    ap = argparse.ArgumentParser(
-        prog='bbsure-sims', description=run_sims.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--config', required=True,
-                    help='simulation config (yaml), with the section run')
+    ap = _parser('bbsure-sims', run_sims.__doc__)
     ap.add_argument('--quiet', action='store_true',
                     help='print nothing (sims.log is written anyway)')
     a = ap.parse_args(argv)
-    failed = run_sims(a.config, verbose=not a.quiet)
-    raise SystemExit(1 if failed else 0)
+    _keep(a.config)
+    raise SystemExit(1 if run_sims(a.config, verbose=not a.quiet) else 0)
 
 
 def main_cov(argv=None):
-    from .so_sims import covariance
-    ap = argparse.ArgumentParser(
-        prog='bbsure-cov', description=covariance.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--config', required=True,
-                    help='covariance config (yaml): simulation parameters, '
-                         'section run, section covariance')
-    a = ap.parse_args(argv)
-    covariance.make_covariance(a.config)
+    mod = importlib.import_module('bbsure.so_sims.covariance')
+    a = _parser('bbsure-cov', mod.__doc__).parse_args(argv)
+    _keep(a.config)
+    mod.make_covariance(a.config)
 
 
 def main_spectra(argv=None):
-    from .so_sims import spectra
-    ap = argparse.ArgumentParser(
-        prog='bbsure-spectra', description=spectra.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--config', required=True,
-                    help='simulation config (yaml) of bbsure-sims')
+    mod = importlib.import_module('bbsure.so_sims.spectra')
+    ap = _parser('bbsure-spectra', mod.__doc__)
     ap.add_argument('--quiet', action='store_true', help='print nothing')
     a = ap.parse_args(argv)
-    failed = spectra.make_spectra(a.config, verbose=not a.quiet)
-    raise SystemExit(1 if failed else 0)
+    _keep(a.config)
+    raise SystemExit(1 if mod.make_spectra(a.config, verbose=not a.quiet)
+                     else 0)
 
 
 def main_plan(argv=None):
-    from .so_sims import plan
-    ap = argparse.ArgumentParser(
-        prog='bbsure-plan', description=plan.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--config', required=True,
-                    help='simulation config (yaml) with the section plan')
-    plan.make_plan(ap.parse_args(argv).config)
+    mod = importlib.import_module('bbsure.so_sims.plan')
+    a = _parser('bbsure-plan', mod.__doc__).parse_args(argv)
+    _keep(a.config)
+    mod.make_plan(a.config)
+
+
+def _root_arg(ap):
+    ap.add_argument('--root', default=None,
+                    help='directory of all the outputs (default: root of '
+                         'the config)')
+
+
+def _root(a):
+    return a.root or root_of(load_run(a.config))
 
 
 def main_collect(argv=None):
-    import importlib
     mod = importlib.import_module('bbsure.products.collect')
-    ap = argparse.ArgumentParser(
-        prog='bbsure-collect', description=mod.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--root', required=True,
-                    help='directory of all the outputs')
+    ap = _parser('bbsure-collect', mod.__doc__)
+    _root_arg(ap)
     ap.add_argument('--unblind', action='store_true',
                     help='add the true r and sky (ONLY at the end of a '
                          'blind validation)')
     a = ap.parse_args(argv)
-    mod.collect(a.root, unblind=a.unblind)
+    mod.collect(_root(a), unblind=a.unblind)
 
 
 def main_plot(argv=None):
-    import importlib
     mod = importlib.import_module('bbsure.products.figures')
-    ap = argparse.ArgumentParser(
-        prog='bbsure-plot', description=mod.make_plots.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--root', required=True,
-                    help='directory of all the outputs (tables of '
-                         'bbsure-collect in <root>/results)')
+    ap = _parser('bbsure-plot', mod.make_plots.__doc__)
+    _root_arg(ap)
     ap.add_argument('--unblind', action='store_true',
                     help='figures with the true r (ONLY at the end of a '
                          'blind validation)')
@@ -159,29 +178,23 @@ def main_plot(argv=None):
     ap.add_argument('--set', default=None, dest='name',
                     help='the figures of one set (tree path, corner)')
     a = ap.parse_args(argv)
-    mod.make_plots(a.root, unblind=a.unblind, kind=a.kind, color=a.color,
+    mod.make_plots(_root(a), unblind=a.unblind, kind=a.kind, color=a.color,
                    name=a.name)
 
 
 def main_page(argv=None):
-    import importlib
     mod = importlib.import_module('bbsure.products.page')
-    ap = argparse.ArgumentParser(
-        prog='bbsure-page', description=mod.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--root', required=True,
-                    help='directory of all the outputs')
+    ap = _parser('bbsure-page', mod.__doc__)
+    _root_arg(ap)
     ap.add_argument('--unblind', action='store_true',
                     help='with the true r and skies (ONLY at the end of a '
                          'blind validation)')
-    ap.add_argument('--config', default=None,
-                    help='tree config of the analyses: tables of the priors')
     ap.add_argument('--title', default=None, help='default: name of root')
     ap.add_argument('--notes', default=None,
                     help='html fragment with notes on the run')
     ap.add_argument('--no-set-figures', action='store_true',
                     help='no figures of the single sets (faster)')
     a = ap.parse_args(argv)
-    mod.make_page(a.root, unblind=a.unblind, tree_config=a.config,
+    mod.make_page(_root(a), unblind=a.unblind, tree_config=a.config,
                   title=a.title, notes=a.notes,
                   set_figures=not a.no_set_figures)

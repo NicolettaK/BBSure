@@ -1,7 +1,8 @@
 # Example data
 
-Inputs of `configs/tree_config_example.yml`, to run the analysis without
-preparing any data.
+Inputs of `configs/example_data.yml`, to run the analysis without
+preparing any data (`bbsure-tree --config configs/example_data.yml
+--name example`).
 
 - `d12s5_s7047/`: one simulated SO SAT data set (set 47 of a validation run):
   CMB with seed 7047 and r = 0.01113176, PySM d12s5 foregrounds, SO noise

@@ -750,14 +750,13 @@ def tree_items(ev):
     return letters(items)
 
 
-# flags as in the results page: PTE < 0.01; '≈' a decision taken on a
+# flags as in the results page: PTE < pte_flag; '≈' a decision taken on a
 # borderline evidence comparison (|ln B - threshold| < 2 errors after the
 # reruns); 'r=0' a model with r = 0 against M_0,r: preferred by a lot (✓✓),
 # by a little (✓, |ln B| < max(LNB_FLAG, 2 errors)), not preferred by a
 # little (✗); ≈ = choice with |ln B - threshold| < max(LNB_FLAG, 2 errors)
 # (LNB_FLAG = 1: inconclusive on the Jeffreys scale of Trotta 2008, the
 # lnB_flag of the tree)
-PTE_FLAG = 0.01
 UND_BAND = 2.
 LNB_FLAG = 1.
 
@@ -804,7 +803,7 @@ def end_item(e, model, chi=None, where=''):
                      f"{short(c['other'])} (ln B = {c['lnB']:.2f} ± "
                      f"{c['lnB_err']:.2f})")
     flags = []
-    if chi is not None and stats.chi2.sf(chi[0], chi[1]) < PTE_FLAG:
+    if e.get('low_pte'):           # PTE < pte_flag of the tree config
         flags.append('PTE')
     if e.get('lnB_rfree_vs_r0') is not None:
         f = r0_flag(-e['lnB_rfree_vs_r0'], e['lnB_err'])
@@ -901,7 +900,7 @@ def wrap(lines):
     return out
 
 
-FLAG_COLORS = {'≈': ('#f2c94c', '#b8901a'), 'PTE': ('#d9534f', '#a52a26'),
+FLAG_COLORS = {'≈': ('#f2c94c', '#b8901a'), 'PTE': ('#7b4fd6', '#5a34a8'),
                'r=0': ('#b4a7d6', '#674ea7')}
 
 

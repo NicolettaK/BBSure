@@ -32,27 +32,31 @@ ONE_OVER_F = {'pessimistic': 0, 'optimistic': 1}   # one_over_f_mode of V3
 
 def load_sim_config(config, **overrides):
     """
-    Parameters of the simulations: config (yaml file, e.g.
-    configs/sims_config_example.yml, or dict) with all the keys SIM_KEYS
-    (the sections run and plan, used by run_sims and make_plan, are
-    ignored), the values of
-    overrides in place of those of the file. gaussian_fg is read with
-    load_fg_params if it is a path.
+    Parameters of the simulations: config (yaml file or dict, as made by
+    bbsure/run_config.py from the sections maps and covariance / data of a
+    run config) with all the keys SIM_KEYS (gaussian_fg only with Gaussian
+    foregrounds; the sections run and plan, used by run_sims and
+    make_plan, are ignored), the values of overrides in place of those of
+    the file. gaussian_fg is read with load_fg_params if it is a path.
     """
     c = dict(config) if isinstance(config, dict) else load_yaml(config)
     c.pop('run', None)
     c.pop('plan', None)
     unknown = (set(c) | set(overrides)) - set(SIM_KEYS)
-    missing = set(SIM_KEYS) - set(c)
+    # gaussian_fg: only with Gaussian foregrounds
+    missing = set(SIM_KEYS) - set(c) - set(overrides) - {'gaussian_fg'}
     if unknown or missing:
         raise KeyError(f"Simulation config: missing {sorted(missing)}, "
                        f"unknown {sorted(unknown)}")
     c.update(overrides)
     if c['pysm'] in ('', 'gaussian'):
         c['pysm'] = None                       # Gaussian foregrounds
-    fg = c['gaussian_fg']
-    c['gaussian_fg'] = (load_fg_params(fg) if isinstance(fg, str)
-                        else check_fg_params(fg))
+    fg = c.get('gaussian_fg')
+    if fg is None and not c['pysm']:
+        raise KeyError("Simulation config: gaussian_fg needed for the "
+                       "Gaussian foregrounds (pysm null or gaussian)")
+    c['gaussian_fg'] = (None if fg is None else load_fg_params(fg)
+                        if isinstance(fg, str) else check_fg_params(fg))
     for key, allowed in [('sensitivity', SENSITIVITY),
                          ('one_over_f', ONE_OVER_F)]:
         if c[key] not in allowed:
@@ -76,7 +80,7 @@ def generate_maps(config, seed, output_dir, verbose=True, log=None,
     dbeta_s.fits.gz, du.fits.gz, at nside).
 
     config: yaml file (or dict) with all the parameters of the simulation,
-    described in configs/sims_config_example.yml; overrides: parameters
+    described in configs/run_example.yml; overrides: parameters
     with the same names, in place of those of config (e.g. r=0.01,
     pysm='d10s5'). seed: random numbers of CMB, Gaussian foregrounds and
     noise.
@@ -239,8 +243,9 @@ def _run_one(args):
 
 def run_sims(config, verbose=True, subdir='sims'):
     """
-    All the simulations of a config (bbsure-sims, or from Python): the
-    parameters of the config and its section run,
+    All the simulations of a config (bbsure-sims, or from Python): a run
+    config (its section data, see bbsure/run_config.py), or the
+    simulation parameters with a section run,
         root:       directory of all the outputs (outside the repository);
                     the simulations go in <root>/<subdir>/<name> (subdir:
                     sims, cov/sims for the covariance)
@@ -260,7 +265,11 @@ def run_sims(config, verbose=True, subdir='sims'):
     with nproc = 1 and not blind).
     """
     from multiprocessing import Pool
+    from ..run_config import as_run, data_sims
 
+    rc = as_run(config)
+    if rc is not None:                  # run config: its section data
+        config = data_sims(rc)
     raw = dict(config) if isinstance(config, dict) else load_yaml(config)
     if 'run' not in raw:
         raise KeyError("Simulation config: section run missing")

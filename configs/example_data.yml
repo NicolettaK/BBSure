@@ -1,0 +1,82 @@
+# Config of the analysis of the example data set in data/examples (one
+# simulated SO SAT data set, prepared): only root and the section tree.
+#   bbsure-tree --config configs/example_data.yml --name example
+# writes everything in <root>/runs/example/. Relative paths: from the
+# repository.
+
+root: ~/BBSure_runs/example_data   # directory of all the outputs
+
+tree:
+    base_config: configs/base_config_tree.yml
+    paths:               # the data set and its covariance and fiducial
+        cells_coadded:     data/examples/d12s5_s7047/cells_coadded.fits
+        cells_noise:       data/examples/d12s5_s7047/cells_noise.fits
+        cells_coadded_cov: data/examples/d12s5_s7047/cells_coadded.fits
+        cells_fiducial:    data/examples/cls_fid_d1s1_hits_pg_n128.fits
+
+    thresholds:
+        pte_min: 0.05        # "is the chi2 good?": PTE > pte_min
+        pte_flag: 0.05       # final model with PTE < pte_flag: flagged
+        lnB_preferred: 0.0   # a model is preferred if ln B > lnB_preferred
+        seed_band: 2.0       # |ln B - threshold| < seed_band * error:
+        seed_max_runs: 3     #   evidence runs repeated (other seeds), up
+                             #   to seed_max_runs
+        lnB_flag: 1.0        # |ln B - threshold| < lnB_flag: choice
+                             #   flagged as undecided
+        lnB_approx_skip: 5.0 # candidates with ML estimate of ln B below
+        occam_per_param: 1.0 #   lnB_preferred - lnB_approx_skip: no
+                             #   evidence run
+
+    moments:
+        # groups tested on the residuals (bbsure/models.py): Res_wr with
+        # everything fixed at the best fit, Res_r0 with r = 0
+        res_wr: [d11, s11, d01, s01]
+        res_r0: [d11, s11, dT11, d01, s01, dT01, dbT11, d22, s22,
+                 d12, s12, d02, s02, ds01, ds10, ds11]
+        requires: {}         # additional requirements {group: [groups]}
+        residual_test: aic   # aic (Delta chi2 > 2k) or bic
+                             #   (Delta chi2 > k ln N)
+
+    evidence:
+        sampler: nautilus    # polychord or nautilus
+        nautilus:
+            n_live: 1000
+            n_eff: 5000
+            n_prior: 100000
+            procs: 4         # processes of each run
+        polychord:           # used with sampler: polychord
+            nlive_per_dim: 15
+            nlive_min: 100
+            nrepeat_per_dim: 3
+            nrepeat_min: 10
+            mpi_procs: 4
+            start_timeout: 1800
+
+    emcee:                   # posterior of the other parameters at r*
+        nwalkers: 32         #   (profile scheme)
+        n_iters: 2000
+        burn_frac: 0.5
+
+    run:
+        max_iterations: 10
+        profile_scheme: true # profile scheme after the tree
+        reuse_runs: true     # fits already done with the same config are
+                             #   reused
+        fit_r0_at_end: true  # ln B(r free vs r = 0) of the final model,
+                             #   reported only
+
+    profile_scheme:
+        n: 37                # points of the initial grid in r
+        candidates: true     # compare the candidates of Res_r0 at their
+                             #   own r
+
+    frequency_split:         # check on two halves of the bands (SO)
+        enabled: false
+        parallel: true
+        splits:
+            - name: LFMF
+              bands: [band1, band2, band3, band4]
+              groups: [s11, s01]
+            - name: MFUHF
+              bands: [band3, band4, band5, band6]
+              groups: [d11, d01]
