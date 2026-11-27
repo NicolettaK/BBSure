@@ -34,21 +34,23 @@ Flowchart
         -> 1.
       - none passes -> 3.
  3. Res_r0: the same on the residuals of M_0,0 (r = 0), candidates the
-    res_r0 groups. None detected -> 3 sigma test. Each round (M_1 = M_0,r
-    at the first one):
-      a) every detected group added to M_1 with r = 0 (ML fit), ordered by
-         Delta AIC / BIC = penalty - (chi2 of M_1 with r = 0 - chi2 of
-         M_1,0);
-      b) for each group in this order: M_1,r = M_1,0 with r free against
-         M_0,r: preferred -> replaces M_0,r, back to 1; otherwise M_1,0
-         against M_0,r: preferred -> stop, M_1 to the profile scheme;
-         otherwise the next group;
-      c) none preferred: Res_r0 on the residuals of the M_1,0 of the first
-         group of the list, M_1 = that M_1,0 and the next round; nothing
-         left in the residuals -> stop. The groups tested and not detected
-         in a round are not tested again in the next rounds.
+    res_r0 groups. None detected -> 3 sigma test. Two rounds at most:
+      round 1: every detected group added to M_0,r with r = 0 (ML fit),
+         ordered by Delta AIC / BIC = penalty - (chi2 of M_0,r with r = 0
+         - chi2 of M_1,0); for each group in this order: M_1,r = M_1,0
+         with r free against M_0,r: preferred -> replaces M_0,r, back to
+         1; otherwise M_1,0 against M_0,r: preferred -> stop, M_1 to the
+         profile scheme; otherwise the next group;
+      round 2 (none preferred): one branch per group of round 1, in the
+         same order: M_1 = M_0,r + that group, Res_r0 on its residuals
+         (without the groups not detected in round 1), every detected
+         group added and tried as in round 1 (a model already tried is
+         skipped, e.g. M_0,r + s11 + d11 after M_0,r + d11 + s11); the
+         first preferred model ends the search as in round 1, otherwise
+         the next branch;
+      none preferred in round 2 -> stop.
     In both cases the Bayesian result is the 3 sigma test on M_0,r. The
-    groups added to M_0,r (node 'r0chain') are the candidates of the
+    models tried in Res_r0 (nodes 'r0order') are the candidates of the
     profile scheme (profile_scheme.py), each model at its own r.
     Res_wr is repeated as long as the replacements come from Res_wr; after
     a replacement from Res_r0 the tree always goes directly to Res_r0.
@@ -340,47 +342,56 @@ class DecisionTree:
             if groups else []
         if not found:
             return 'to_3sigma', None, 'Res_r0'
-        # groups tested and not detected: not tested again in the next
-        # rounds of this chain
+        # groups tested and not detected: not tested again in round 2
         excluded = set(self.last_undetected)
 
-        # rounds (M_1 = M_0,r at the first one): every detected group added
-        # with r = 0 and ordered by Delta AIC / BIC (r0_candidates); each
-        # tried as M_1,r, then M_1,0 (try_group); none preferred -> Res_r0
-        # on the residuals of the M_1,0 of the first group, next round
-        M1, chained = M0, False
-        while True:
-            first = None
-            for g, M10, ml10 in self.r0_candidates(M1, found, fit00):
-                out, M10, fit10 = self.try_group(M0, fit0, M10, ml10)
-                if out == 'replace':
-                    return 'replace', M10, 'Res_r0'
-                if out == 'm10':
-                    M1 = M10.with_r(True)
-                    self.log_chain(M0, M1, True)
-                    return 'to_profile', M1, 'Res_r0'
-                if out == 'out':
-                    excluded.add(g)
-                elif first is None:
-                    first = (M10, fit10)
-            if first is None:
-                break
-            M10, fit10 = first
-            M1, chained = M10.with_r(True), True
+        # round 1: every detected group added to M_0,r with r = 0, ordered
+        # by Delta AIC / BIC (r0_candidates); each tried as M_1,r, then M_1,0
+        # (try_group)
+        tried, branches = set(), []
+        for g, M10, ml10 in self.r0_candidates(M0, found, fit00):
+            tried.add(M10.label)
+            out, M10, fit10 = self.try_group(M0, fit0, M10, ml10)
+            if out == 'replace':
+                return 'replace', M10, 'Res_r0'
+            if out == 'm10':
+                M1 = M10.with_r(True)
+                self.log_chain(M0, M1, True)
+                return 'to_profile', M1, 'Res_r0'
+            if out == 'out':
+                excluded.add(g)
+            else:
+                branches.append((M10, fit10))
+
+        # round 2: one branch per group of round 1, in the same order: M_1 =
+        # M_0,r + that group (r = 0), Res_r0 on its residuals, every
+        # detected group added and tried as in round 1 (models already
+        # tried are skipped); the first preferred model ends the search,
+        # otherwise the next branch; no branch left -> stop
+        M1 = M0
+        for M10, fit10 in branches:
+            M1 = M10.with_r(True)
             groups = [g for g in candidate_groups(
                 M10, self.res_r0, extra_requires=self.extra_requires)
                 if g not in excluded]
-            found = self.residual_scan(fit10, groups, 'Res_r0',
-                                       'r fixed at 0') if groups else []
             if not groups:
-                self.log.info("    (Res_r0: no group left to test on the "
-                              "residuals of M_1,0)")
-            else:
-                excluded |= set(self.last_undetected)
-            if not found:
-                break
-            fit00 = fit10
-        if chained:
+                self.log.info(f"    (Res_r0: no group left to test on the "
+                              f"residuals of {M10.label})")
+                continue
+            found2 = self.residual_scan(fit10, groups, 'Res_r0',
+                                        'r fixed at 0')
+            for g, M10b, ml10b in self.r0_candidates(M1, found2, fit10):
+                if M10b.label in tried:
+                    continue
+                tried.add(M10b.label)
+                out, M10b, fit10b = self.try_group(M0, fit0, M10b, ml10b)
+                if out == 'replace':
+                    return 'replace', M10b, 'Res_r0'
+                if out == 'm10':
+                    M1 = M10b.with_r(True)
+                    self.log_chain(M0, M1, True)
+                    return 'to_profile', M1, 'Res_r0'
+        if branches:
             self.log_chain(M0, M1, False)
         return 'to_3sigma', None, 'Res_r0'
 

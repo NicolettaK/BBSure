@@ -64,6 +64,24 @@ def _names(rc, name):
     return names
 
 
+def _start(name, i, n, quiet):
+    """With --quiet: one line per set, so that the progress is seen."""
+    import time
+    if quiet:
+        print(f"[{time.strftime('%H:%M')}] {name} ({i}/{n})...", end=' ',
+              flush=True)
+    return time.time()
+
+
+def _done(res, t0, quiet):
+    import time
+    if quiet:
+        concl = (res or {}).get('conclusion', '?').replace('_', ' ')
+        model = (res or {}).get('model_final') or (res or {}).get('model')
+        print(f"done: {concl}, {model}, "
+              f"{(time.time() - t0) / 60:.0f} min", flush=True)
+
+
 def main_tree(argv=None):
     ap = _parser('bbsure-tree', pipeline.run_tree.__doc__)
     ap.add_argument('--name', default=None,
@@ -79,14 +97,17 @@ def main_tree(argv=None):
                     help='with the frequency split: no analysis B, only the '
                          'check')
     ap.add_argument('--quiet', action='store_true',
-                    help='print nothing (the decision log is written to its '
-                         'files anyway)')
+                    help='only one line per set (the decision log is written '
+                         'to its files anyway)')
     a = ap.parse_args(argv)
     rc = _keep(a.config)
-    for name in _names(rc, a.name):
-        pipeline.run_tree(a.config, root=a.root, name=name,
-                          frequency_split=a.frequency_split,
-                          run_b=not a.no_b, verbose=not a.quiet)
+    names = _names(rc, a.name)
+    for i, name in enumerate(names, 1):
+        t0 = _start(name, i, len(names), a.quiet)
+        res = pipeline.run_tree(a.config, root=a.root, name=name,
+                                frequency_split=a.frequency_split,
+                                run_b=not a.no_b, verbose=not a.quiet)
+        _done(res.get('profile') or res['tree'], t0, a.quiet)
 
 
 def main_profile(argv=None):
@@ -105,13 +126,16 @@ def main_profile(argv=None):
                          'profile_scheme: nproc of the config, else '
                          '$PROFILE_NPROC, else 8)')
     ap.add_argument('--quiet', action='store_true',
-                    help='print nothing (the log is written to its files '
-                         'anyway)')
+                    help='only one line per set (the log is written to its '
+                         'files anyway)')
     a = ap.parse_args(argv)
     rc = _keep(a.config)
-    for name in _names(rc, a.name):
-        pipeline.run_profile(a.config, root=a.root, name=name, n=a.n,
-                             nproc=a.nproc, verbose=not a.quiet)
+    names = _names(rc, a.name)
+    for i, name in enumerate(names, 1):
+        t0 = _start(name, i, len(names), a.quiet)
+        res = pipeline.run_profile(a.config, root=a.root, name=name, n=a.n,
+                                   nproc=a.nproc, verbose=not a.quiet)
+        _done(res, t0, a.quiet)
 
 
 def main_sims(argv=None):

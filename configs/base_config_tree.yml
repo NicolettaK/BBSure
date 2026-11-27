@@ -33,7 +33,7 @@ BBCompSep:
     r_init: 1.e-3
     pol_channels: ['B']
     l_min: 30
-    l_max: 250
+    l_max: 250               # <= 2 nside (checked)
     # sampler settings: replaced in every fit by those of the run config
     # (tree: emcee and evidence)
     nwalkers: 32

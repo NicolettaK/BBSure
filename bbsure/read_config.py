@@ -75,7 +75,8 @@ def check_consistency(c):
     """The values written both in the run config and in the BBPower model
     of the tree (tree: base_config) must agree: nside (maps: nside, global:
     nside) and the number of covariance simulations (covariance: seeds,
-    BBCompSep: hartlap_nsims). Raises ValueError otherwise."""
+    BBCompSep: hartlap_nsims); and BBCompSep: l_max <= 2 nside. Raises
+    ValueError otherwise."""
     tree = c.get('tree') or {}
     base_file = tree.get('base_config') or (tree.get('paths') or {}).get(
         'base_config')
@@ -88,6 +89,11 @@ def check_consistency(c):
     if nside_m is not None and nside_b is not None and nside_m != nside_b:
         errors.append(f"maps: nside = {nside_m}, but global: nside = "
                       f"{nside_b} in {base_file}")
+    lmax = (base.get('BBCompSep') or {}).get('l_max')
+    nside = nside_m if nside_m is not None else nside_b
+    if lmax is not None and nside is not None and lmax > 2 * nside:
+        errors.append(f"BBCompSep: l_max = {lmax} in {base_file}, but it "
+                      f"must be <= 2 nside = {2 * nside}")
     seeds = (c.get('covariance') or {}).get('seeds')
     nh = (base.get('BBCompSep') or {}).get('hartlap_nsims')
     if seeds is not None and nh is not None:

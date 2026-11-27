@@ -4,11 +4,11 @@ Profile scheme: run on a concluded tree. The moments are searched with r = 0
 judged with every model at its own r, the minimum of its profile likelihood,
 instead of with r marginalised.
 
-1. M* = final model of the tree (M_0,r). Candidates: M* + every
-   combination of the moment groups added to M_0,r in the last Res_r0 of
-   the tree (M_1 included), respecting the requirements of the groups
-   (e.g. d01 only with d11); none if the tree concluded before Res_r0 or
-   nothing was detected there.
+1. M* = final model of the tree (M_0,r). Candidates: the models tried by
+   the tree in its last Res_r0, one per detected moment group (M_1 of its
+   round + the group: M* + g in the first round, M* + d11 + d01 if d01 was
+   detected in the round after d11 was added to M_1), with r free; none if
+   the tree concluded before Res_r0 or nothing was detected there.
    With profile_scheme: candidates: false in the tree config the candidates
    are not compared: only the profile of M* (steps 4-6).
 2. Profiles in r: M* -> r* = its minimum; M* + g -> r*_g for every candidate.
@@ -40,7 +40,6 @@ conclusion.json (the result of the scheme).
 """
 import copy
 import glob
-import itertools
 import json
 import os
 import re
@@ -92,31 +91,37 @@ def _ml_job(job):
     return R.ml(m, tag, fixed=fixed, centers=centers)
 
 
-def add_combinations(M0, groups):
+def res_r0_candidates(ev, M0):
     """
-    M0 + every combination of the moment groups `groups`: [(label, model)],
-    label e.g. 'd22+s11'.
+    The models tried by the tree in its last search with r = 0 (Res_r0,
+    after the last change of M_0,r): for every round, M_1 of that round +
+    each group detected on its residuals (node 'r0order'), here with r
+    free. [(label, model)], label = the groups added to M0 (e.g. 'd11+d01'
+    for d01 detected in the round after d11 was added to M_1). Empty if
+    the tree concluded before Res_r0 or nothing was detected there.
     """
-    groups = [g for g in groups if g not in M0.moments]
-    out = []
-    for k in range(1, len(groups) + 1):
-        for combo in itertools.combinations(groups, k):
-            M = M0
-            for g in combo:
-                M = M.plus(g)
-            out.append(('+'.join(combo), M))
-    return out
+    last = max([i for i, e in enumerate(ev) if e['node'] == 'replace'],
+               default=-1)
+    out = {}
+    for e in ev[last + 1:]:
+        if e['node'] != 'r0order':
+            continue
+        for g, _, lab in e.get('order') or []:
+            M = model_from_label(lab).with_r(True)
+            added = sorted(M.moments - M0.moments)
+            if added and M.label not in out:
+                out[M.label] = ('+'.join(added), M)
+    return list(out.values())
 
 
 def chain_candidates(ev):
-    """
-    Groups added to M_0,r in the last Res_r0 of the tree (node 'r0chain').
-    Empty if there is none or if the tree adopted a new model after it.
-    """
-    idx = [i for i, e in enumerate(ev) if e['node'] == 'r0chain']
-    if not idx or any(e['node'] == 'replace' for e in ev[idx[-1]:]):
+    """Groups of the candidates of the profile scheme (res_r0_candidates),
+    for the logs and the figures."""
+    concl = [e for e in ev if e['node'] == 'END']
+    if not concl or not concl[-1].get('model'):
         return []
-    return list(ev[idx[-1]]['groups'])
+    M0 = model_from_label(concl[-1]['model'])
+    return [lab for lab, _ in res_r0_candidates(ev, M0)]
 
 
 class ProfileScheme:
@@ -162,13 +167,12 @@ class ProfileScheme:
         ev = json.load(open(os.path.join(tree_dir, 'decision_log.json')))
         M0 = model_from_label(concl['model'])
         self.M0 = M0
-        # candidates: M_0,r + every combination of the groups added in
-        # Res_r0 (node 'r0chain') that respects the requirements (e.g. d01
-        # only with d11), both when M_1,0 was preferred and when not
+        # candidates: the models tried by the tree in its last Res_r0, one
+        # per detected group (M_1 of its round + the group), with r free,
+        # both when M_1,0 was preferred and when not
         self.m10 = any(e['node'] == 'm10' for e in ev)
         req = tc.get('moments', {}).get('requires')
-        self.cands = [(lab, M) for lab, M in
-                      add_combinations(M0, chain_candidates(ev))
+        self.cands = [(lab, M) for lab, M in res_r0_candidates(ev, M0)
                       if requirements_met(M, req)]
         # profile_scheme: candidates: false -> only the profile of the final
         # model of the tree (no comparison with the candidates)

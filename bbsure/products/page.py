@@ -246,7 +246,7 @@ def _summary_table(rows, unblind, part):
                  'true r < r<sub>95</sub> (UL)', 'false det. at r = 0']
     body = _summary_rows(rows, unblind, c['med'], c['std'], c['lo1'],
                          c['hi1'], c['r95'])
-    return ('<div class="scroll"><table><thead><tr>'
+    return ('<div class="scroll"><table class="sum"><thead><tr>'
             + ''.join(f'<th>{h}</th>' for h in head) + '</tr></thead><tbody>'
             + ''.join('<tr>' + ''.join(
                 f'<td class="{"n" if i else ""}">{_e(x)}</td>'
@@ -298,6 +298,8 @@ th, td { padding:6px 10px; border-bottom:1px solid var(--line);
   text-align:left; white-space:nowrap }
 thead th { color:var(--muted); font-size:.8rem; font-weight:600;
   letter-spacing:.04em; position:sticky; top:0; background:var(--surface) }
+table.sum th, table.sum td { text-align:center; vertical-align:middle }
+table.sum th:first-child, table.sum td:first-child { text-align:left }
 .stack { display:grid; gap:20px }
 .grid2 { display:grid; gap:20px;
   grid-template-columns:repeat(auto-fit, minmax(min(100%, 520px), 1fr)) }

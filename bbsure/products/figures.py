@@ -830,8 +830,9 @@ def profile_items(ev, res, ndata=None, tree_ev=()):
     items = []
     if res:
         from ..profile_scheme import chain_candidates
-        cands = '; '.join(fam_tex(g) for g in
-                          chain_candidates(list(tree_ev))) or 'none'
+        cands = '; '.join(' + '.join(fam_tex(g) for g in lab.split('+'))
+                          for lab in chain_candidates(list(tree_ev))) \
+            or 'none'
         items.append(('pbox', [f"M* = {short(res['model_tree'])}",
                                f"candidates from the last Res_r0: {cands}"],
                       None, [], '20'))
