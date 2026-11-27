@@ -58,6 +58,9 @@ spectra:
 
 # ── Covariance (bbsure-cov): simulations, their spectra, covariance ───────
 covariance:
+    # maps_from: <old root>  # the maps of the covariance of an old run,
+    #                        #   instead of seeds and the sky below (spectra,
+    #                        #   covariance and fiducial made again)
     seeds: 5002-5501         # the data sets must use other seeds
     r: 0.                    # tensor-to-scalar ratio (lensed scalars + r x
                              #   tensors)
@@ -101,12 +104,16 @@ covariance:
                              #   model of the tree (base_config) at the
                              #   parameters of the simulations
 
-# ── Data sets (bbsure-plan, bbsure-sims, bbsure-spectra) ──────────────────
-data:
+# ── Simulated data sets (bbsure-plan, bbsure-sims, bbsure-spectra) ────────
+sims:
+    blind: true              # true: r and sky of the sets never shown
+                             #   (screen, logs, files) until bbsure-collect
+                             #   --unblind; only with a plan. false: all
+                             #   visible
     # which data sets, one of:
-    plan:                    # blind plan: r and sky of each set drawn by
-                             #   bbsure-plan, kept in <root>/truth/plan.csv,
-                             #   never shown
+    plan:                    # r and sky of each set drawn by bbsure-plan;
+                             #   blind: in <root>/truth/plan.csv (never
+                             #   shown), else in <root>/plan/plan.csv
         n_sets: 100          # data sets, seeds seed0 ... seed0 + n_sets - 1
         seed0: 7000          #   (not those of the covariance)
         n_r0: 10             # how many with r = 0 (chosen at random)
@@ -118,6 +125,8 @@ data:
         #   realization twice (same seed and r)
         skies: [d9s4, d9s5, d9s7, d10s4, d10s5, d10s7, d12s4, d12s5, d12s7]
         fixed_sky: d9s4
+    # maps_from: <old root>  # the maps (and the plan) of an old run: no
+    #                        #   simulation (blind as the old run)
     # seeds: 7000-7099       # all with the sky below, in s<seed>
     # sets:                  # each with its own sky, in <name>
     #     - {name: s7047_d12s5, seed: 7047, r: 0.011, foregrounds: d12s5}
@@ -129,10 +138,19 @@ data:
     # moments: {...}
 
 # ── Analysis (bbsure-tree, bbsure-profile) ────────────────────────────────
-# data, covariance and fiducial are found from root: <root>/spectra/<set>/,
-# <root>/cov/spectra/cells_coadded.fits, <root>/cov/fiducial.fits (or given
-# in paths: cells_coadded, cells_noise, cells_coadded_cov, cells_fiducial)
 tree:
+    data: sims               # the spectra of the sets of the section sims, in
+                             #   <root>/spectra/<set>/ (all, or --name)
+    # or spectra already made (real data, or made elsewhere), all
+    # required (covariance and fiducial e.g. from bbsure-cov, run before:
+    # <root>/cov/spectra/cells_coadded.fits, <root>/cov/fiducial.fits):
+    # data:
+    #     name: SO_SAT_2027        # name of the set, results in
+    #                              #   <root>/runs/<name>
+    #     cells_coadded: ...fits   # data vector (sacc, coadded spectra)
+    #     cells_noise: ...fits     # noise spectra (sacc)
+    #     cells_coadded_cov: ...   # sacc with the covariance
+    #     cells_fiducial: ...      # fiducial of the likelihood
     base_config: configs/base_config_tree.yml
                              # BBPower model and priors (every fit is a
                              #   variant of it)

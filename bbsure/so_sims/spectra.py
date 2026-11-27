@@ -6,10 +6,11 @@ or from Python:
     from bbsure.so_sims import make_spectra
     make_spectra('run.yml')
 
-For every data set of the section data of the run config, the maps in <root>/sims/<name> give the data vector in
-<root>/spectra/<name>/ (cells_coadded.fits, cells_noise.fits, read by the
-tree). Same BBPower settings and coupling matrices as the covariance
-(bbsure-cov, run before with the same root: <root>/cov/), and the
+For every simulated data set of the section sims of the run config, the
+maps in <root>/sims/<name> give the data vector in <root>/spectra/<name>/
+(cells_coadded.fits, cells_noise.fits, read by the tree). Same BBPower
+settings and coupling matrices as the covariance (bbsure-cov, run before
+with the same root: <root>/cov/), and the
 covariance of the covariance sims put into the two files. The data sets
 already there are skipped. Progress on the screen, the output of BBPower in
 <root>/spectra/<name>/spectra.log.
@@ -61,14 +62,19 @@ def make_spectra(config, verbose=True):
     sets that failed {name: error}."""
     from multiprocessing import Pool
 
-    from ..read_config import as_run, data_sims
+    from ..read_config import as_run, sims_config
     rc = as_run(config)
-    raw = (data_sims(rc) if rc is not None else
+    raw = (sims_config(rc) if rc is not None else
            load_yaml(config) if isinstance(config, str) else dict(config))
     run = raw['run']
-    sims, _ = sims_of_run(run)
     c = load_sim_config(raw)
     root = os.path.abspath(os.path.expanduser(run['root']))
+    if 'maps_from' in run:              # maps linked: the list of the sims
+        with open(os.path.join(root, 'sims', 'sims_list.txt')) as f:
+            sims = [(os.path.basename(line.strip()), None, {})
+                    for line in f if line.strip()]
+    else:
+        sims, _ = sims_of_run(run)
     cov_dir = os.path.join(root, 'cov')
     fset = os.path.join(cov_dir, 'spectra_settings.yml')
     if not os.path.isfile(fset):

@@ -7,7 +7,7 @@ or from Python:
     from bbsure.so_sims import make_plan
     make_plan('run.yml')
 
-From the section data: plan of the run config (configs/run_example.yml):
+From the section sims: plan of the run config (configs/run_example.yml):
     n_sets:    number of data sets (simulations), seeds seed0 ...
     seed0:     seed of the first one (the covariance sims use other seeds)
     n_r0:      how many of them with r = 0 (chosen at random)
@@ -21,12 +21,13 @@ and the skies, at least one of:
 Names of the sets: set<i>_rnd with the random sky, set<i>_<fixed_sky>
 with the fixed sky (e.g. set007_d9s4). With both, every realization is
 simulated twice, with the same seed and r.
-Writes in <root> (root of the section run):
+Writes in <root>, with sims: blind: true
     truth/plan.csv  name, seed, r, pysm   (do NOT open until the end; read by
-                                           bbsure-sims with run: blind_plan:
-                                           truth/plan.csv)
+                                           bbsure-sims, never shown)
     plan/sets.csv   name, seed            (can be looked at)
-An existing truth/plan.csv is never overwritten.
+and with blind: false
+    plan/plan.csv   name, seed, r, pysm   (visible)
+A plan already there is never overwritten.
 """
 import csv
 import os
@@ -70,16 +71,23 @@ def draw_plan(plan):
 
 
 def make_plan(config):
-    """Writes the plan of the config (see above) and returns the path of
-    truth/plan.csv. Prints nothing about r or the skies."""
-    from ..read_config import as_run, data_sims
+    """Writes the plan of the config (see above) and returns its path:
+    blind, <root>/truth/plan.csv (and plan/sets.csv without r and skies),
+    nothing printed about r or the skies; not blind, <root>/plan/plan.csv
+    (visible)."""
+    from ..read_config import as_run, sims_config
     rc = as_run(config)
-    raw = (data_sims(rc) if rc is not None else
+    raw = (sims_config(rc) if rc is not None else
            load_yaml(config) if isinstance(config, str) else dict(config))
     if 'plan' not in raw:
-        raise KeyError("Simulation config: section plan missing")
-    root = os.path.abspath(os.path.expanduser(raw['run']['root']))
-    truth = os.path.join(root, 'truth', 'plan.csv')
+        raise KeyError("Simulation config: section plan missing (with "
+                       "maps_from the plan of the old run is copied by "
+                       "bbsure-sims)")
+    run = raw['run']
+    root = os.path.abspath(os.path.expanduser(run['root']))
+    blind = bool(run.get('blind', True))
+    truth = os.path.join(root, run.get('plan', os.path.join('truth',
+                                                            'plan.csv')))
     visible = os.path.join(root, 'plan', 'sets.csv')
     if os.path.exists(truth):
         raise FileExistsError(f"{truth} already there: a plan is never "
@@ -87,13 +95,16 @@ def make_plan(config):
                               "hand)")
     rows = draw_plan(raw['plan'])
     os.makedirs(os.path.dirname(truth), exist_ok=True)
-    os.makedirs(os.path.dirname(visible), exist_ok=True)
     # lines ending with \n only (the csv default \r\n leaves a \r on the last
     # field when the files are read with awk)
     with open(truth, 'w', newline='') as f:
         w = csv.writer(f, lineterminator='\n')
         w.writerow(['name', 'seed', 'r', 'pysm'])
         w.writerows((n, s, f'{r:.6e}', p) for n, s, r, p in rows)
+    if not blind:
+        print(f"written {truth} ({len(rows)} data sets, not blind)")
+        return truth
+    os.makedirs(os.path.dirname(visible), exist_ok=True)
     with open(visible, 'w', newline='') as f:
         w = csv.writer(f, lineterminator='\n')
         w.writerow(['name', 'seed'])

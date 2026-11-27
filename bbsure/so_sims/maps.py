@@ -177,6 +177,68 @@ def open_sims_log(fname, config, blind=False, **overrides):
     return log
 
 
+def link_maps(raw, subdir='sims', verbose=True):
+    """
+    The maps of an old run (run: maps_from: <old root>) instead of new
+    simulations: <old>/<subdir>/<name> linked (not copied) in
+    <root>/<subdir>/<name>, its sims_config.yml copied and sims_list.txt
+    written; for the data sets (subdir sims) also its plan, in truth/
+    (blind: run: blind true, the old run must be blind too) or plan/.
+    nside and nsplits must be those of the old simulations.
+    """
+    import shutil
+    run = raw['run']
+    root = os.path.abspath(os.path.expanduser(run['root']))
+    old = os.path.abspath(os.path.expanduser(run['maps_from']))
+    src, out = os.path.join(old, subdir), os.path.join(root, subdir)
+    if src == out:
+        raise ValueError(f"maps_from: {old} is the root of this run")
+    for f in ('sims_list.txt', 'sims_config.yml'):
+        if not os.path.isfile(os.path.join(src, f)):
+            raise FileNotFoundError(f"maps_from: {src}/{f} not found (no "
+                                    "simulations there)")
+    with open(os.path.join(src, 'sims_config.yml')) as f:
+        old_c = yaml.safe_load(f)
+    for k in ('nside', 'nsplits'):
+        if old_c.get(k) != raw.get(k):
+            raise ValueError(f"maps_from: {k} = {old_c.get(k)} in {src}, "
+                             f"but maps: {k} = {raw.get(k)}")
+    blind = bool(run.get('blind', False))
+    if subdir == 'sims':
+        t_old = os.path.join(old, 'truth', 'plan.csv')
+        if blind != os.path.isfile(t_old):
+            raise ValueError(f"maps_from: {old} is "
+                             f"{'' if os.path.isfile(t_old) else 'not '}"
+                             f"blind, but sims: blind: {str(blind).lower()}")
+        for part in (('truth', 'plan.csv'), ('plan', 'sets.csv'),
+                     ('plan', 'plan.csv')):
+            f = os.path.join(old, *part)
+            if os.path.isfile(f):
+                dest = os.path.join(root, *part)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                shutil.copy(f, dest)
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(src, 'sims_list.txt')) as f:
+        dirs = [line.strip() for line in f if line.strip()]
+    names = []
+    for d in dirs:
+        n = os.path.basename(d.rstrip('/'))
+        link = os.path.join(out, n)
+        if not os.path.exists(link):
+            os.symlink(d, link)
+        names.append(n)
+    with open(os.path.join(out, 'sims_list.txt'), 'w') as f:
+        f.writelines(os.path.join(out, n) + '\n' for n in names)
+    shutil.copy(os.path.join(src, 'sims_config.yml'),
+                os.path.join(out, 'sims_config.yml'))
+    with open(os.path.join(out, 'sims.log'), 'a') as log:
+        log.write(f"\n# {time.strftime('%Y-%m-%d %H:%M:%S')}  maps of "
+                  f"{len(names)} simulations linked from {src} (no new "
+                  f"simulation); code: {version_text(code_version())}\n")
+    if verbose:
+        print(f"==> {len(names)} simulations linked from {src} in {out}")
+
+
 def parse_seeds(seeds):
     """Seeds of the section run: an integer, a list, or 'first-last'."""
     if isinstance(seeds, int):
@@ -197,14 +259,18 @@ def sims_of_run(run):
       sets:       list of {name, seed, and any parameter of the config,
                   e.g. r, pysm} in place of the config, in <name>
                   (default s<seed>);
-      blind_plan: csv file with columns name, seed, r, pysm (gaussian or
-                  empty: Gaussian foregrounds): like sets, but blind (r and
-                  pysm never shown; the file stays unopened, e.g. in
-                  <root>/truth/). Relative paths: from root.
+      plan:       csv file with columns name, seed, r, pysm (gaussian or
+                  empty: Gaussian foregrounds), written by bbsure-plan; with
+                  blind: true (also: blind_plan: <file>) r and pysm are
+                  never shown (the file stays unopened, in <root>/truth/).
+                  Relative paths: from root.
     """
-    modes = [k for k in ('seeds', 'sets', 'blind_plan') if k in run]
+    if 'blind_plan' in run:             # blind_plan: <file> = plan, blind
+        run = dict(run, plan=run['blind_plan'], blind=True)
+        run.pop('blind_plan')
+    modes = [k for k in ('seeds', 'sets', 'plan') if k in run]
     if len(modes) != 1:
-        raise KeyError("Section run: exactly one of seeds, sets, blind_plan "
+        raise KeyError("Section run: exactly one of seeds, sets, plan "
                        f"(found {modes or 'none'})")
     if 'seeds' in run:
         sims = [(f's{s}', s, {}) for s in parse_seeds(run['seeds'])]
@@ -217,7 +283,7 @@ def sims_of_run(run):
     else:
         import csv
         plan = os.path.join(os.path.expanduser(run['root']),
-                            os.path.expanduser(run['blind_plan']))
+                            os.path.expanduser(run['plan']))
         with open(plan) as f:
             sims = [(row['name'], int(row['seed']),
                      {'r': float(row['r']), 'pysm': row['pysm']})
@@ -225,7 +291,7 @@ def sims_of_run(run):
     names = [n for n, _, _ in sims]
     if len(set(names)) != len(names):
         raise ValueError("Section run: two simulations with the same name")
-    return sims, 'blind_plan' in run
+    return sims, 'plan' in run and bool(run.get('blind', False))
 
 
 def _run_one(args):
@@ -244,12 +310,13 @@ def _run_one(args):
 def run_sims(config, verbose=True, subdir='sims'):
     """
     All the simulations of a config (bbsure-sims, or from Python): a run
-    config (its section data, see bbsure/read_config.py), or the
+    config (its section sims, see bbsure/read_config.py), or the
     simulation parameters with a section run,
         root:       directory of all the outputs (outside the repository);
                     the simulations go in <root>/<subdir>/<name> (subdir:
                     sims, cov/sims for the covariance)
-        seeds / sets / blind_plan: which simulations (see sims_of_run)
+        seeds / sets / plan (+ blind): which simulations (see
+                    sims_of_run)
         nproc:      simulations run in parallel
     Writes in <root>/<subdir>:
       - sims_config.yml: the parameters of the config (r and pysm hidden if
@@ -265,15 +332,18 @@ def run_sims(config, verbose=True, subdir='sims'):
     with nproc = 1 and not blind).
     """
     from multiprocessing import Pool
-    from ..read_config import as_run, data_sims
+    from ..read_config import as_run, sims_config
 
     rc = as_run(config)
-    if rc is not None:                  # run config: its section data
-        config = data_sims(rc)
+    if rc is not None:                  # run config: its section sims
+        config = sims_config(rc)
     raw = dict(config) if isinstance(config, dict) else load_yaml(config)
     if 'run' not in raw:
         raise KeyError("Simulation config: section run missing")
     run = raw['run']
+    if 'maps_from' in run:              # maps of an old run: no simulation
+        link_maps(raw, subdir, verbose)
+        return {}
     sims, blind = sims_of_run(run)
     out = os.path.join(os.path.abspath(os.path.expanduser(run['root'])),
                        subdir)

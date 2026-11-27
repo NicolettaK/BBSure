@@ -9,15 +9,23 @@ configs/run_example.yml), read by all the commands:
                 hits, kludge); optional tests no_cmb, no_noise
     spectra     how the spectra are made, the same for everything: mask,
                 BBPowerSpecter, BBPowerSummarizer
-    covariance  bbsure-cov: seeds, its sky (r, foregrounds, gaussian_fg,
-                optional moments) and fiducial
-    data        bbsure-plan / bbsure-sims / bbsure-spectra: the data sets,
-                one of plan (blind plan: r and sky of each set), seeds or
-                sets; with seeds or sets also their sky (r, foregrounds,
-                gaussian_fg, moments)
-    tree        bbsure-tree / bbsure-profile: the analysis (base_config,
-                thresholds, moments, evidence, emcee, run, profile_scheme,
-                frequency_split, optional paths)
+    covariance  bbsure-cov: seeds and its sky (r, foregrounds,
+                gaussian_fg, optional moments), or maps_from (the maps of an
+                old run); fiducial
+    sims        bbsure-plan / bbsure-sims / bbsure-spectra: the simulated
+                data sets. blind (true: r and sky of the sets never shown,
+                only with a plan or maps_from; false: everything visible),
+                then one of plan (r and sky of each set drawn by
+                bbsure-plan), seeds, sets (with seeds or sets also their
+                sky: r, foregrounds, gaussian_fg, moments) or maps_from
+                (the maps and the plan of an old run, no simulation)
+    tree        bbsure-tree / bbsure-profile: the analysis. data: sims (the
+                spectra of the sets of the section sims) or the spectra
+                already made (name, cells_coadded, cells_noise,
+                cells_coadded_cov, cells_fiducial, all required);
+                base_config,
+                thresholds, moments, evidence, emcee, run,
+                profile_scheme, frequency_split
 
 The sky of the simulations: r; foregrounds (gaussian, or PySM presets e.g.
 d10s5); gaussian_fg (parameters of the Gaussian foregrounds, or the path of
@@ -34,11 +42,11 @@ import os
 
 from .paths import load_yaml
 
-SECTIONS = ('root', 'nproc', 'maps', 'spectra', 'covariance', 'data',
+SECTIONS = ('root', 'nproc', 'maps', 'spectra', 'covariance', 'sims',
             'tree')
 SKY_KEYS = ('r', 'foregrounds', 'gaussian_fg', 'moments')
-COV_KEYS = ('seeds', 'fiducial') + SKY_KEYS
-DATA_KEYS = ('plan', 'seeds', 'sets') + SKY_KEYS
+COV_KEYS = ('seeds', 'maps_from', 'fiducial') + SKY_KEYS
+SIMS_KEYS = ('blind', 'plan', 'seeds', 'sets', 'maps_from') + SKY_KEYS
 MAPS_KEYS = ('nside', 'nside_in', 'nsplits', 'no_e', 'noise', 'no_cmb',
              'no_noise')
 NOISE_KEYS = ('sensitivity', 'one_over_f', 'hits', 'kludge')
@@ -97,7 +105,7 @@ def as_run(config):
     """The run config if config (path or dict) is one (sections maps,
     covariance, data or tree, no section run), else None."""
     c = config if isinstance(config, dict) else load_yaml(config)
-    if 'run' in c or not ({'maps', 'covariance', 'data', 'tree'}
+    if 'run' in c or not ({'maps', 'covariance', 'sims', 'tree'}
                           & set(c)):
         return None
     return load_run(c)
@@ -146,7 +154,7 @@ def _sims(c, sky):
 
 
 def _set_overrides(d):
-    """Parameters of one set of data: sets, in the names of SIM_KEYS
+    """Parameters of one set of sims: sets, in the names of SIM_KEYS
     (foregrounds -> pysm)."""
     d = {k: v for k, v in d.items() if k not in ('name', 'seed')}
     if 'foregrounds' in d:
@@ -155,23 +163,40 @@ def _set_overrides(d):
     return d
 
 
-def data_sims(c):
+def sims_config(c):
     """Input of bbsure.so_sims.run_sims / make_spectra / make_plan for the
-    data sets: the simulation parameters (maps and the sky of data) and the
-    section run (root, nproc, and blind_plan, seeds or sets), plus plan."""
-    d = _need(c, 'data')
-    _check(d, DATA_KEYS, 'data')
-    which = [k for k in ('plan', 'seeds', 'sets') if k in d]
+    simulated data sets: the simulation parameters (maps and the sky of
+    sims) and the section run (root, nproc, blind, and plan, seeds or
+    sets), plus plan."""
+    d = _need(c, 'sims')
+    _check(d, SIMS_KEYS, 'sims')
+    which = [k for k in ('plan', 'seeds', 'sets', 'maps_from') if k in d]
     if len(which) != 1:
-        raise KeyError("run config, data: exactly one of plan, seeds, sets")
+        raise KeyError("run config, sims: exactly one of plan, seeds, sets, "
+                       "maps_from")
+    if not isinstance(d.get('blind'), bool):
+        raise KeyError("run config, sims: blind: true or false needed")
+    blind = d['blind']
+    if blind and which[0] in ('seeds', 'sets'):
+        raise ValueError("run config, sims: blind: true needs a plan or "
+                         "maps_from (with seeds or sets r and sky are "
+                         "written here)")
     sky = {k: d[k] for k in SKY_KEYS if k in d}
     run = dict(root=c['root'], nproc=c.get('nproc', 1))
     if 'plan' in d:
-        # blind plan written by bbsure-plan, read by bbsure-sims: r and sky
-        # of each set from there (these two values are never used)
+        # plan written by bbsure-plan, read by bbsure-sims: r and sky of each
+        # set from there (these two values are never used); blind: in
+        # truth/ and never shown, else in plan/
         sky.setdefault('r', 0.)
         sky.setdefault('foregrounds', 'from_plan')
-        run['blind_plan'] = os.path.join('truth', 'plan.csv')
+        run['plan'] = os.path.join('truth' if blind else 'plan', 'plan.csv')
+        run['blind'] = blind
+    elif 'maps_from' in d:
+        # maps of an old run (bbsure.so_sims.maps.link_maps): no sky here
+        sky.setdefault('r', 0.)
+        sky.setdefault('foregrounds', 'from_old_run')
+        run['maps_from'] = d['maps_from']
+        run['blind'] = blind
     elif 'seeds' in d:
         run['seeds'] = d['seeds']
     else:
@@ -192,9 +217,19 @@ def cov_sims(c):
     tree)."""
     cv = _need(c, 'covariance')
     _check(cv, COV_KEYS, 'covariance')
-    raw = _sims(c, {k: cv[k] for k in SKY_KEYS if k in cv})
-    raw['run'] = dict(root=c['root'], nproc=c.get('nproc', 1),
-                      seeds=_need(cv, 'seeds'))
+    if 'maps_from' in cv:
+        # maps of an old run: no seeds, no sky here
+        if set(cv) & {'seeds', 'r', 'foregrounds', 'gaussian_fg',
+                      'moments'}:
+            raise KeyError("run config, covariance: with maps_from, no "
+                           "seeds, r, foregrounds, gaussian_fg, moments")
+        raw = _sims(c, dict(r=0., foregrounds='from_old_run'))
+        raw['run'] = dict(root=c['root'], nproc=c.get('nproc', 1),
+                          maps_from=cv['maps_from'])
+    else:
+        raw = _sims(c, {k: cv[k] for k in SKY_KEYS if k in cv})
+        raw['run'] = dict(root=c['root'], nproc=c.get('nproc', 1),
+                          seeds=_need(cv, 'seeds'))
     # BBPower settings of the spectra, fiducial (model: the BBPower model
     # of the section tree)
     raw['covariance'] = dict(_need(c, 'spectra'),
@@ -204,15 +239,51 @@ def cov_sims(c):
     return raw
 
 
+DATA_REQUIRED = ('name', 'cells_coadded', 'cells_noise', 'cells_coadded_cov',
+                 'cells_fiducial')
+DATA_HELP = ("tree: data must be 'sims' (the spectra of the sets of the "
+             "section sims, in <root>/spectra; covariance and fiducial of "
+             "bbsure-cov in <root>/cov) or the spectra already made, all "
+             "required: name (results in <root>/runs/<name>), cells_coadded "
+             "(data vector, sacc), cells_noise (noise spectra, sacc), "
+             "cells_coadded_cov (sacc with the covariance, e.g. "
+             "<root>/cov/spectra/cells_coadded.fits of bbsure-cov), "
+             "cells_fiducial (fiducial, e.g. <root>/cov/fiducial.fits)")
+
+
+def tree_data(c):
+    """The data of the tree: 'sims', or the dict of the spectra already
+    made (checked: all the keys DATA_REQUIRED)."""
+    d = _need(c, 'tree').get('data')
+    if d == 'sims':
+        return d
+    if not isinstance(d, dict):
+        raise KeyError(f"run config, {DATA_HELP}")
+    missing = set(DATA_REQUIRED) - set(d)
+    unknown = set(d) - set(DATA_REQUIRED)
+    if missing or unknown:
+        raise KeyError(f"run config, tree: data: missing {sorted(missing)}, "
+                       f"unknown {sorted(unknown)}. {DATA_HELP}")
+    return d
+
+
 def tree_config(c):
     """Input of bbsure.pipeline (run_tree, run_profile): the section tree
-    with root, base_config moved into paths."""
+    with root; base_config and the spectra of data (if given) in paths,
+    their name as name."""
     tc = copy.deepcopy(_need(c, 'tree'))
+    if 'paths' in tc:
+        raise KeyError("run config, tree: paths replaced by data. "
+                       + DATA_HELP)
+    d = tree_data(c)
+    tc.pop('data')
     tc['root'] = c['root']
-    paths = tc.setdefault('paths', {}) or {}
-    tc['paths'] = paths
+    tc['paths'] = {}
     if 'base_config' in tc:
-        paths['base_config'] = tc.pop('base_config')
+        tc['paths']['base_config'] = tc.pop('base_config')
+    if d != 'sims':
+        tc['name'] = str(d['name'])
+        tc['paths'].update({k: v for k, v in d.items() if k != 'name'})
     return tc
 
 

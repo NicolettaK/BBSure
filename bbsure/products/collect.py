@@ -150,12 +150,15 @@ def collect(root, unblind=False):
         raise FileNotFoundError(f"{runs}: no analyses")
     names = sorted(n for n in os.listdir(runs)
                    if os.path.isdir(os.path.join(runs, n)))
+    # the plan: blind in truth/ (read only with unblind), visible in plan/
     truth = {}
     plan = os.path.join(root, 'truth', 'plan.csv')
+    open_plan = os.path.join(root, 'plan', 'plan.csv')
     if unblind:
-        if not os.path.isfile(plan):
+        f_plan = plan if os.path.isfile(plan) else open_plan
+        if not os.path.isfile(f_plan):
             raise FileNotFoundError(f"{plan}: nothing to unblind")
-        with open(plan) as f:
+        with open(f_plan) as f:
             truth = {r['name']: dict(r=float(r['r']), pysm=r['pysm'])
                      for r in csv.DictReader(f)}
     blind_rnd = os.path.isfile(plan)

@@ -37,7 +37,7 @@ already prepared, `root` and the section `tree` are enough
 (`configs/example_data.yml`, on the example data set of `data/examples`):
 
 ```bash
-bbsure-tree --config configs/example_data.yml --name example
+bbsure-tree --config configs/example_data.yml
 ```
 
 From Python (e.g. a notebook) the same steps are functions taking the same

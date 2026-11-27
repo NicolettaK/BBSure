@@ -4,8 +4,8 @@ all read the config of the run (one yaml file with a section per step, see
 bbsure/read_config.py and configs/run_example.yml):
 
     bbsure-cov      --config run.yml          covariance (section covariance)
-    bbsure-plan     --config run.yml          blind plan (data: plan)
-    bbsure-sims     --config run.yml [--quiet]   maps of the data sets (data)
+    bbsure-plan     --config run.yml          plan of the sets (sims: plan)
+    bbsure-sims     --config run.yml [--quiet]   maps of the sets (sims)
     bbsure-spectra  --config run.yml [--quiet]   their spectra
     bbsure-tree     --config run.yml [--name SET] [--root DIR]
                     [--frequency-split [--no-b]] [--quiet]
@@ -29,7 +29,8 @@ import argparse
 import importlib
 
 from . import pipeline
-from .read_config import as_run, load_run, root_of, run_names, save_copy
+from .read_config import (as_run, load_run, root_of, run_names, save_copy,
+                          tree_data)
 
 
 def _parser(prog, doc, config_help='config of the run (yaml)'):
@@ -49,13 +50,17 @@ def _keep(config):
 
 
 def _names(rc, name):
-    """The sets to analyse: name, or all those with spectra in <root>."""
+    """The sets to analyse: name; the one of tree: data; or, with data:
+    sims, all those with spectra in <root>/spectra."""
     if name or rc is None:
         return [name]
+    d = tree_data(rc)
+    if d != 'sims':
+        return [str(d['name'])]
     names = run_names(rc)
     if not names:
-        raise SystemExit(f"no data set with spectra in {root_of(rc)}/spectra"
-                         " (bbsure-spectra), and no --name")
+        raise SystemExit(f"tree: data: sims, but no set with spectra in "
+                         f"{root_of(rc)}/spectra: run bbsure-spectra first")
     return names
 
 

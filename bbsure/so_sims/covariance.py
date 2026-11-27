@@ -254,7 +254,14 @@ def make_covariance(config):
     if cov['fiducial'] not in ('sims', 'model'):
         raise ValueError("covariance: fiducial must be sims or model")
     c = load_sim_config(raw)
-    if raw['run'].get('blind_plan') or c['pysm']:
+    if 'maps_from' in raw['run']:
+        # maps of an old run: its parameters (for the model fiducial)
+        old = os.path.join(os.path.expanduser(raw['run']['maps_from']),
+                           'cov', 'sims', 'sims_config.yml')
+        if os.path.isfile(old):
+            with open(old) as fh:
+                c = yaml.safe_load(fh)
+    elif raw['run'].get('blind') or c['pysm']:
         raise ValueError("covariance: Gaussian simulations, not blind")
     root = os.path.abspath(os.path.expanduser(raw['run']['root']))
     cov_dir = os.path.join(root, 'cov')

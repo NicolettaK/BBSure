@@ -1,18 +1,26 @@
 # Config of the analysis of the example data set in data/examples (one
-# simulated SO SAT data set, prepared): only root and the section tree.
-#   bbsure-tree --config configs/example_data.yml --name example
+# simulated SO SAT data set, spectra already made): only root and the
+# section tree.
+#   bbsure-tree --config configs/example_data.yml
 # writes everything in <root>/runs/example/. Relative paths: from the
 # repository.
 
 root: ~/BBSure_runs/example_data   # directory of all the outputs
 
 tree:
-    base_config: configs/base_config_tree.yml
-    paths:               # the data set and its covariance and fiducial
-        cells_coadded:     data/examples/d12s5_s7047/cells_coadded.fits
-        cells_noise:       data/examples/d12s5_s7047/cells_noise.fits
+    data:                    # spectra already made, all required
+        name: example        # name of the set, results in
+                             #   <root>/runs/example
+        cells_coadded: data/examples/d12s5_s7047/cells_coadded.fits
+                             # data vector (sacc)
+        cells_noise: data/examples/d12s5_s7047/cells_noise.fits
+                             # noise spectra (sacc)
         cells_coadded_cov: data/examples/d12s5_s7047/cells_coadded.fits
-        cells_fiducial:    data/examples/cls_fid_d1s1_hits_pg_n128.fits
+                             # sacc with the covariance (here inside the
+                             #   data file)
+        cells_fiducial: data/examples/cls_fid_d1s1_hits_pg_n128.fits
+                             # fiducial of the likelihood
+    base_config: configs/base_config_tree.yml
 
     thresholds:
         pte_min: 0.05        # "is the chi2 good?": PTE > pte_min
