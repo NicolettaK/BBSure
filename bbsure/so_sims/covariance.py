@@ -10,7 +10,8 @@ or from Python:
 Steps, all in <root>/cov/ (root of the section run of the config):
   1. simulations: the seeds of the section run with the parameters of the
      config (bbsure.so_sims.run_sims), in cov/sims/;
-  2. spectra of every simulation with BBPowerSpecter, and the covariance of
+  2. spectra of every simulation with BBPowerSpecter (nproc of the config
+     at a time, on groups of simulations), and the covariance of
      the cross-split coadded spectra with BBPowerSummarizer (the first
      simulation stands in for the data), in cov/spectra/; the settings of
      the spectra in cov/spectra_settings.yml, used for the data sets
@@ -32,6 +33,7 @@ the screen, the output of BBPower in cov/cov.log.
 
 BBPower must be importable (python -m bbpower).
 """
+import glob
 import os
 import shutil
 import subprocess
@@ -59,20 +61,9 @@ def say(msg):
 
 # ── 2. spectra ────────────────────────────────────────────────────────────
 
-def run_spectra(data, out, cov, nside, nsplits, log, sims=(),
-                sims_cells=None):
-    """
-    BBPowerSpecter and BBPowerSummarizer, in out: spectra of the maps in
-    the directory data (cells_all_splits.fits, cells_coadded.fits,
-    cells_noise.fits, cells_coadded_total.fits), with the covariance of
-      sims:       directories of sims whose spectra are computed here
-                  (cells_all_splits_sim<i>.fits, cells_all_sims.txt; those
-                  already there are reused), or
-      sims_cells: list of the spectra of sims already computed.
-    cov: section covariance of the config (mask, BBPowerSpecter,
-    BBPowerSummarizer). The coupling matrices mcm_*.fits already in out are
-    reused.
-    """
+def _inputs(data, out, cov, nside, nsplits, sims):
+    """Input files of BBPowerSpecter / BBPowerSummarizer in out; returns
+    their paths."""
     os.makedirs(out, exist_ok=True)
     f = {k: os.path.join(out, v) for k, v in [
         ('config', 'config_spectra.yml'), ('bpass', 'bpass_list.txt'),
@@ -94,11 +85,98 @@ def run_spectra(data, out, cov, nside, nsplits, log, sims=(),
                       for i in range(1, nsplits + 1))
     with open(f['sims'], 'w') as fh:
         fh.writelines(d + '\n' for d in sims)
+    return f
 
-    def bbpower(stage, **args):
-        cmd = ([sys.executable, '-m', 'bbpower', stage]
-               + [f'--{k}={v}' for k, v in args.items()]
-               + [f"--config={f['config']}"])
+
+def _bbpower_cmd(stage, f, **args):
+    return ([sys.executable, '-m', 'bbpower', stage]
+            + [f'--{k}={v}' for k, v in args.items()]
+            + [f"--config={f['config']}"])
+
+
+def _specter_cmd(f, out, cov):
+    return _bbpower_cmd('BBPowerSpecter', f, splits_list=f['splits'],
+                        masks_apodized=cov['mask'],
+                        bandpasses_list=f['bpass'], sims_list=f['sims'],
+                        beams_list=f['beams'],
+                        cells_all_splits=os.path.join(out,
+                                                      'cells_all_splits.fits'),
+                        cells_all_sims=os.path.join(out, 'cells_all_sims.txt'),
+                        mcm=os.path.join(out, 'mcm.dum'))
+
+
+def _sims_in_parallel(data, out, cov, nside, nsplits, log, sims, nproc):
+    """Spectra of the sims not yet computed (out/cells_all_splits_sim<i>.fits)
+    with nproc BBPowerSpecter at a time, each on a group of sims in its own
+    directory out/part<k> with the coupling matrices of out (computed
+    first, once, by a BBPowerSpecter without sims); the results are moved
+    to out with the index of the sim in the full list."""
+    todo = [i for i in range(len(sims)) if not os.path.isfile(
+        os.path.join(out, f'cells_all_splits_sim{i}.fits'))]
+    if not todo:
+        return
+    if not glob.glob(os.path.join(out, 'mcm_*.fits')):
+        f = _inputs(data, out, cov, nside, nsplits, [])
+        cmd = _specter_cmd(f, out, cov)
+        log.write(f"\n$ {' '.join(cmd)}   (coupling matrices)\n")
+        log.flush()
+        subprocess.run(cmd, check=True, stdout=log, stderr=log)
+    nproc = min(nproc, len(todo))
+    groups = [todo[k::nproc] for k in range(nproc)]
+    say(f"  {len(todo)} sims in {nproc} parallel groups")
+    procs = []
+    for k, grp in enumerate(groups):
+        part = os.path.join(out, f'part{k}')
+        os.makedirs(part, exist_ok=True)
+        for m in glob.glob(os.path.join(out, 'mcm_*.fits')):
+            shutil.copy(m, part)
+        f = _inputs(data, part, cov, nside, nsplits, [sims[i] for i in grp])
+        plog = open(os.path.join(part, 'spectra.log'), 'w')
+        procs.append((part, grp, plog, subprocess.Popen(
+            _specter_cmd(f, part, cov), stdout=plog, stderr=plog)))
+    failed = []
+    for part, grp, plog, p in procs:
+        p.wait()
+        plog.close()
+        with open(os.path.join(part, 'spectra.log')) as fh:
+            log.write(f"\n# {part}: sims {grp}\n" + fh.read())
+        for j, i in enumerate(grp):
+            fj = os.path.join(part, f'cells_all_splits_sim{j}.fits')
+            if os.path.isfile(fj):
+                os.replace(fj, os.path.join(out,
+                                            f'cells_all_splits_sim{i}.fits'))
+        if p.returncode != 0:
+            failed.append(part)
+        else:
+            shutil.rmtree(part)
+    log.flush()
+    if failed:
+        raise RuntimeError(f"BBPowerSpecter failed in {failed} (log in "
+                           "their spectra.log): rerun, the spectra already "
+                           "made are kept")
+
+
+def run_spectra(data, out, cov, nside, nsplits, log, sims=(),
+                sims_cells=None, nproc=1):
+    """
+    BBPowerSpecter and BBPowerSummarizer, in out: spectra of the maps in
+    the directory data (cells_all_splits.fits, cells_coadded.fits,
+    cells_noise.fits, cells_coadded_total.fits), with the covariance of
+      sims:       directories of sims whose spectra are computed here
+                  (cells_all_splits_sim<i>.fits, cells_all_sims.txt; those
+                  already there are reused), nproc BBPowerSpecter at a time
+                  (groups of sims, the coupling matrices computed once), or
+      sims_cells: list of the spectra of sims already computed.
+    cov: section covariance of the config (mask, BBPowerSpecter,
+    BBPowerSummarizer). The coupling matrices mcm_*.fits already in out are
+    reused.
+    """
+    if sims and nproc > 1:
+        _sims_in_parallel(data, out, cov, nside, nsplits, log, list(sims),
+                          nproc)
+    f = _inputs(data, out, cov, nside, nsplits, sims)
+
+    def bbpower(cmd):
         log.write(f"\n$ {' '.join(cmd)}\n")
         log.flush()
         subprocess.run(cmd, check=True, stdout=log, stderr=log)
@@ -107,19 +185,15 @@ def run_spectra(data, out, cov, nside, nsplits, log, sims=(),
         ('cells_all_splits', '.fits'), ('cells_all_sims', '.txt'),
         ('cells_coadded_total', '.fits'), ('cells_coadded', '.fits'),
         ('cells_noise', '.fits'), ('cells_null', '.fits')]}
-    bbpower('BBPowerSpecter', splits_list=f['splits'],
-            masks_apodized=cov['mask'], bandpasses_list=f['bpass'],
-            sims_list=f['sims'], beams_list=f['beams'],
-            cells_all_splits=out_f['cells_all_splits'],
-            cells_all_sims=out_f['cells_all_sims'],
-            mcm=os.path.join(out, 'mcm.dum'))
+    bbpower(_specter_cmd(f, out, cov))
     if sims_cells:
         out_f['cells_all_sims'] = sims_cells
-    bbpower('BBPowerSummarizer', splits_list=f['splits'],
-            bandpasses_list=f['bpass'],
-            **{k: out_f[k] for k in ('cells_all_splits', 'cells_all_sims',
-                                     'cells_coadded_total', 'cells_coadded',
-                                     'cells_noise', 'cells_null')})
+    bbpower(_bbpower_cmd('BBPowerSummarizer', f, splits_list=f['splits'],
+                         bandpasses_list=f['bpass'],
+                         **{k: out_f[k] for k in (
+                             'cells_all_splits', 'cells_all_sims',
+                             'cells_coadded_total', 'cells_coadded',
+                             'cells_noise', 'cells_null')}))
     os.remove(out_f['cells_null'])          # large, not used
 
 
@@ -282,7 +356,7 @@ def make_covariance(config):
             f"BBPowerSummarizer) in {spectra}; output of BBPower in "
             f"{cov_dir}/cov.log")
         run_spectra(sims[0], spectra, cov, c['nside'], c['nsplits'], log,
-                    sims=sims)
+                    sims=sims, nproc=int(raw['run'].get('nproc', 1)))
         # settings of the spectra, for those of the data sets (bbsure-spectra)
         with open(os.path.join(cov_dir, 'spectra_settings.yml'), 'w') as fh:
             yaml.safe_dump(dict(cov, nside=c['nside'], nsplits=c['nsplits'],
