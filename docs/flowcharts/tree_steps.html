@@ -240,13 +240,14 @@
   <foreignObject x="870" y="0" width="600" height="34"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:16px;font-weight:700;color:var(--ink)">Res_r0: search with $r=0$</div></foreignObject>
 
   <!-- 13: residual test with r = 0 -->
-  <rect class="box" x="870" y="45" width="610" height="350" rx="10"/>
-  <foreignObject x="870" y="45" width="610" height="350"><div xmlns="http://www.w3.org/1999/xhtml" class="fo left">
+  <rect class="box" x="870" y="45" width="610" height="372" rx="10"/>
+  <foreignObject x="870" y="45" width="610" height="372"><div xmlns="http://www.w3.org/1999/xhtml" class="fo left">
     <div class="t ctr">Residual test of $M_1$ with $r=0$ &nbsp;(round 1: $M_1=M_{0,r}$; round 2: $M_1=M_{1,0}(g)$ of a branch, step 18)</div>
     <div style="margin-top:4px">ML fit of $M_1$ with $r=0$ → its best fit; for each spectrum $g$ not yet in $M_1$, not excluded and whose required spectra are there (a cross spectrum needs both auto-spectra, a 2nd-order auto-spectrum the 1st-order one): ML fit of $M_1+g$, all fixed at that best fit ($r=0$); free: $A$, $\alpha$ of $g$ and its spectral parameter</div>
     <table class="fam" style="margin-top:2px;line-height:1.25">
       <tr><td>$\beta_d\times\beta_d$, $\beta_s\times\beta_s$</td><td class="s">free $\beta_d$ / $\beta_s$</td><td class="s">always</td></tr>
-      <tr><td>$T_d\times T_d$ (+ $\beta_d\times T_d$ with $\beta_d\times\beta_d$)</td><td class="s">free $T_d$</td><td class="s">always</td></tr>
+      <tr><td>$T_d\times T_d$</td><td class="s">free $T_d$</td><td class="s">always</td></tr>
+      <tr><td>$\beta_d\times T_d$</td><td class="s">free $\beta_d,T_d$</td><td class="s">with $\beta_d\times\beta_d$ and $T_d\times T_d$</td></tr>
       <tr><td>$A_d\times\beta_d$, $A_s\times\beta_s$</td><td class="s">free $\beta_d$ / $\beta_s$</td><td class="s">with $\beta_d\times\beta_d$ / $\beta_s\times\beta_s$</td></tr>
       <tr><td>$A_d\times T_d$</td><td class="s">free $T_d$</td><td class="s">with $T_d\times T_d$</td></tr>
       <tr><td>$\beta_d^2\times\beta_d^2$, $\beta_s^2\times\beta_s^2$</td><td class="s">free $\beta_d$ / $\beta_s$</td><td class="s">with $\beta_d\times\beta_d$ / $\beta_s\times\beta_s$</td></tr>
@@ -255,11 +256,11 @@
       <tr><td>$A_d\times\beta_s$ / $\beta_d\times A_s$</td><td class="s">free $\beta_d,\beta_s$</td><td class="s">with $\beta_s\times\beta_s$ / $\beta_d\times\beta_d$</td></tr>
       <tr><td>$\beta_d\times\beta_s$</td><td class="s">free $\beta_d,\beta_s$</td><td class="s">with $\beta_d\times\beta_d$ and $\beta_s\times\beta_s$</td></tr>
     </table>
-    <div class="t ctr" style="margin-top:2px">$\Delta\chi^2_g=\chi^2(M_1)-\chi^2(M_1+g)$ &nbsp;(both with $r=0$; $k=1$, $2$ for $T_d\times T_d$ with $\beta_d\times\beta_d$)</div>
+    <div class="t ctr" style="margin-top:2px">$\Delta\chi^2_g=\chi^2(M_1)-\chi^2(M_1+g)$ &nbsp;(both with $r=0$; $k=1$: one new amplitude)</div>
   </div></foreignObject>
   <circle class="numc" cx="870" cy="45" r="12"/><text class="num" x="870" y="49" text-anchor="middle">13</text>
 
-  <line class="arr" x1="1175" y1="395" x2="1175" y2="433"/>
+  <line class="arr" x1="1175" y1="417" x2="1175" y2="433"/>
 
   <!-- 14: any spectrum detected with r = 0? -->
   <polygon class="dia" points="1175,435 1325,500 1175,565 1025,500"/>
