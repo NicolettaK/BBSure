@@ -66,7 +66,7 @@
   <polygon class="dia" points="400,152 530,212 400,272 270,212"/>
   <foreignObject x="300" y="180" width="200" height="64"><div xmlns="http://www.w3.org/1999/xhtml" class="fo">
     <div class="t">$\chi^2$ good?</div>
-    <div class="s">$\mathrm{PTE}(\chi^2_{\rm data})&gt;0.01$</div>
+    <div class="s">$\mathrm{PTE}(\chi^2_{\rm data})&gt;0.05$</div>
   </div></foreignObject>
   <circle class="numc" cx="300" cy="170" r="12"/><text class="num" x="300" y="174" text-anchor="middle">2</text>
   <foreignObject x="16" y="160" width="240" height="110"><div xmlns="http://www.w3.org/1999/xhtml" class="fo left" style="padding:4px 0">
@@ -242,7 +242,7 @@
   <!-- 13: residual test with r = 0 -->
   <rect class="box" x="870" y="45" width="610" height="350" rx="10"/>
   <foreignObject x="870" y="45" width="610" height="350"><div xmlns="http://www.w3.org/1999/xhtml" class="fo left">
-    <div class="t ctr">Residual test of $M_1$ with $r=0$ &nbsp;($M_1=M_{0,r}$ at the first round, then step 18)</div>
+    <div class="t ctr">Residual test of $M_1$ with $r=0$ &nbsp;(round 1: $M_1=M_{0,r}$; round 2: $M_1=M_{1,0}(g)$ of a branch, step 18)</div>
     <div style="margin-top:4px">ML fit of $M_1$ with $r=0$ → its best fit; for each spectrum $g$ not yet in $M_1$, not excluded and whose required spectra are there (a cross spectrum needs both auto-spectra, a 2nd-order auto-spectrum the 1st-order one): ML fit of $M_1+g$, all fixed at that best fit ($r=0$); free: $A$, $\alpha$ of $g$ and its spectral parameter</div>
     <table class="fam" style="margin-top:2px;line-height:1.25">
       <tr><td>$\beta_d\times\beta_d$, $\beta_s\times\beta_s$</td><td class="s">free $\beta_d$ / $\beta_s$</td><td class="s">always</td></tr>
@@ -269,13 +269,13 @@
   </div></foreignObject>
   <circle class="numc" cx="1075" cy="451" r="12"/><text class="num" x="1075" y="455" text-anchor="middle">14</text>
   <foreignObject x="1230" y="572" width="250" height="60"><div xmlns="http://www.w3.org/1999/xhtml" class="fo left" style="padding:0">
-    <div class="s">spectra tested and not detected are not tested again in the next rounds of Res_r0</div></div></foreignObject>
+    <div class="s">spectra not detected in round 1 are not tested again in round 2</div></div></foreignObject>
 
   <line class="arr" x1="1325" y1="500" x2="1378" y2="500"/>
   <text class="lab" x="1334" y="492">No</text>
-  <rect class="todo" x="1380" y="477" width="104" height="46" rx="10"/>
-  <foreignObject x="1380" y="477" width="104" height="46"><div xmlns="http://www.w3.org/1999/xhtml" class="fo">
-    <div class="s">→ 19; chain → profile</div></div></foreignObject>
+  <rect class="todo" x="1380" y="466" width="104" height="68" rx="10"/>
+  <foreignObject x="1380" y="466" width="104" height="68"><div xmlns="http://www.w3.org/1999/xhtml" class="fo">
+    <div class="s" style="line-height:1.25">round 1: → 19<br/>round 2: next branch (18)</div></div></foreignObject>
 
   <line class="arr" x1="1175" y1="565" x2="1175" y2="641"/>
   <text class="lab" x="1185" y="587">Yes</text>
@@ -301,6 +301,7 @@
     <div class="s">ML fit → quick $\ln B_{\rm est}$ ($&lt;-5$ → no evidence)</div>
     <div class="s">→ full fit (ML + evidence)</div>
     <div class="s">→ $M_{1,r}(g)$ preferred over $M_{0,r}$? ($\ln B&gt;0$)</div>
+    <div class="s">round 2: a model already tried is skipped (e.g. $M_{0,r}+s_{11}+d_{11}$ after $M_{0,r}+d_{11}+s_{11}$)</div>
   </div></foreignObject>
   <circle class="numc" cx="900" cy="857" r="12"/><text class="num" x="900" y="861" text-anchor="middle">16</text>
 
@@ -335,7 +336,7 @@
   <text class="lab" x="1185" y="1327">Yes</text>
   <rect class="todo" x="1020" y="1343" width="310" height="52" rx="10"/>
   <foreignObject x="1020" y="1343" width="310" height="52"><div xmlns="http://www.w3.org/1999/xhtml" class="fo">
-    <div class="s">→ 19; $M_{1,0}(g)$ → profile scheme</div></div></foreignObject>
+    <div class="s">→ 19, search stopped</div></div></foreignObject>
 
   <!-- No (16 lost and 17 lost / rejected) -> next spectrum: loop back to 16 on the left -->
   <polyline class="ln" points="1015,1240 880,1240 880,837 1175,837"/>
@@ -349,13 +350,19 @@
   <line class="arr" x1="880" y1="1460" x2="898" y2="1460"/>
   <foreignObject x="886" y="1385" width="120" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="fo left" style="padding:0">
     <div class="lab" style="font-size:12.5px;font-weight:600;line-height:1.2">no spectrum left</div></div></foreignObject>
-  <rect class="box" x="900" y="1420" width="550" height="80" rx="10"/>
-  <foreignObject x="900" y="1420" width="550" height="80"><div xmlns="http://www.w3.org/1999/xhtml" class="fo">
-    <div class="t">Next round (the chain): $M_1$ = the $M_{1,0}(g)$ of the <b>first</b> spectrum</div>
-    <div class="s">of the order of step 15 (not excluded) → back to step 13</div>
+  <rect class="box" x="900" y="1420" width="550" height="130" rx="10"/>
+  <foreignObject x="900" y="1420" width="550" height="130"><div xmlns="http://www.w3.org/1999/xhtml" class="fo">
+    <div class="t">Round 2: one branch per spectrum $g$ of round 1</div>
+    <div>in the order of step 15 (fittable ones only): $M_1=M_{1,0}(g)$ → back to step 13</div>
+    <div class="s" style="margin-top:4px">no spectrum left in a branch → next branch</div>
+    <div class="s">no branch left → 19 (two rounds at most)</div>
   </div></foreignObject>
   <circle class="numc" cx="900" cy="1420" r="12"/><text class="num" x="900" y="1424" text-anchor="middle">18</text>
   <polyline class="ln" points="1450,1460 1492,1460 1492,230 1482,230"/>
+  <!-- 18 -> 19: no branch left -->
+  <polyline class="ln" points="1175,1550 1175,2100 1000,2100"/>
+  <line class="arr" x1="1000" y1="2100" x2="1000" y2="2148"/>
+  <text class="lab" x="1185" y="1576">no branch left → 19</text>
   <line class="arr" x1="1492" y1="230" x2="1482" y2="230"/>
 
   <!-- ───────── 3 sigma test ───────── -->
@@ -397,10 +404,11 @@
     <div class="t ctr">Candidates</div>
     <ul style="margin:6px 0 0 0;padding-left:18px">
       <li>$M^*$ = final model of the tree ($M_{0,r}$ of step 19)</li>
-      <li>spectra of the chain: found in Res_r0 but <b>not adopted</b> by the tree ($M_1$ included)</li>
-      <li>candidates: $M^*$ + every subset of these spectra respecting their requirements, up to the largest $M^*+g_1+\dots+g_n$</li>
+      <li>candidates: the models tried in the last Res_r0 search (after the last replacement), with $r$ free:</li>
+      <li style="list-style:none">round 1: $M^*+g$ &nbsp;·&nbsp; round 2: $M^*+g+g'$ &nbsp;($g$, $g'$ detected)</li>
+      <li>only those whose requirements are met</li>
     </ul>
-    <div class="s" style="margin-top:4px">none found in Res_r0 → only $M^*$</div>
+    <div class="s" style="margin-top:4px">nothing detected in Res_r0 → only $M^*$</div>
   </div></foreignObject>
   <circle class="pnumc" cx="1550" cy="60" r="12"/><text class="num" x="1550" y="64" text-anchor="middle">20</text>
 
@@ -488,7 +496,7 @@
   <rect x="1550" y="1190" width="610" height="200" rx="10" style="fill:none;stroke:#b8901a;stroke-width:1.2;stroke-dasharray:4 3"/>
   <foreignObject x="1550" y="1190" width="610" height="200"><div xmlns="http://www.w3.org/1999/xhtml" class="fo left">
     <div class="t">Flags (reported with the result, they do not change it)</div>
-    <div style="margin-top:4px"><b style="background:#f6b26b;color:#1b1b1b;border-radius:8px;padding:0 6px">PTE</b> final model PTE $&lt;0.01$ (tree: $M_{0,r}$; profile scheme: winning model at $r^*$)</div>
+    <div style="margin-top:4px"><b style="background:#f6b26b;color:#1b1b1b;border-radius:8px;padding:0 6px">PTE</b> final model PTE $&lt;0.05$ (tree: $M_{0,r}$; profile scheme: winning model at $r^*$)</div>
     <div style="margin-top:4px"><b style="background:#f2c94c;color:#1b1b1b;border-radius:8px;padding:0 6px">≈</b> a decision taken on inconclusive evidence: $|\ln B-\text{threshold}|&lt;1$ (Jeffreys scale) ($M_{1,r}$ 10 and 16, $M_{1,0}$ 17, best model 22)</div>
     <div style="margin-top:4px"><b style="background:#b4a7d6;color:#1b1b1b;border-radius:8px;padding:0 6px">r=0</b> a model with $r=0$ ($M_{1,0}(g)$ at 17, $M_{0,0}$ after 3 and 19) against $M_{0,r}$: ✓✓ preferred by a lot, ✓ preferred by a little, ✗ not preferred by a little (by a little: $|\ln B|&lt;1$)</div>
   </div></foreignObject>
