@@ -8,7 +8,8 @@
 # settings come from the tree config. The moment groups are defined in
 # bbsure/models.py (MOMENT_GROUPS).
 #
-# Moments: formalism of Vacher et al. 2022 (BBPower fork, branch Bsure).
+# Moments: formalism of Vacher et al. 2022 (BBPower fork NicolettaK/BBPower,
+# branch main).
 # Moment maps w_nm = A dbeta^n dp^m (p = 1/T_d, in 1/K); each pair of maps
 # has a spectrum A (ell/80)^alpha in D_ell at nu0 (the units of amp_d_bb and
 # amp_s_bb), with parameters A_<c>_w<nm>w<nm> and alpha_<c>_w<nm>w<nm>.
@@ -28,7 +29,7 @@ BBCompSep:
                                     #   ML, evidence, emcee, ...)
     likelihood_type: 'h&l'  # Hamimeche-Lewis, fiducial = mean of the covariance sims
     # Hartlap correction of the inverse covariance, estimated from 500 sims
-    # (BBPower >= Bsure-hartlap): h = (500 - 21 - 2) / 499 = 0.956
+    # (BBPower fork, main): h = (500 - 21 - 2) / 499 = 0.956
     hartlap_nsims: 500
     r_init: 1.e-3
     pol_channels: ['B']

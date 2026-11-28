@@ -12,11 +12,11 @@ a summary page.
 
 ## Installation
 
-BBSure needs the BBPower fork with the moment expansion (branch
-`Bsure-hartlap`: moments, Hartlap correction, nautilus):
+BBSure needs the BBPower fork with the moment expansion (branch `main`:
+moments, Hartlap correction, nautilus):
 
 ```bash
-git clone -b Bsure-hartlap https://github.com/NicolettaK/BBPower.git
+git clone https://github.com/NicolettaK/BBPower.git
 pip install -e BBPower
 git clone https://github.com/NicolettaK/BBSure.git
 pip install -e BBSure
