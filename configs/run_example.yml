@@ -181,7 +181,7 @@ tree:
     evidence:
         sampler: nautilus    # polychord or nautilus
         nautilus:
-            n_live: 1000
+            n_live: 500
             n_eff: 5000
             n_prior: 100000
             procs: 4         # processes of each run
