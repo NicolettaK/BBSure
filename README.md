@@ -39,8 +39,10 @@ spectrum at a time, kept only if the Bayesian evidence prefers it:
   each spectrum detected in round 1);
 - 3 sigma test on r of the final model: upper limit or detection.
 
-The profile scheme then compares the final model with the models tried in
-the last Res_r0, each at its own best r from a profile likelihood. The steps
+The profile scheme then takes r from the profile likelihood of the final
+model; if the tree took choices with inconclusive evidence (undecided), the
+models it did not choose there are compared with the final one, each at its
+own best r from its profile likelihood. The steps
 are drawn in `docs/flowcharts/tree_steps.html` (image in
 `bbsure/products/flowchart.png`, also on the summary page).
 

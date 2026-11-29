@@ -249,10 +249,6 @@ def main():
     check("  only two rounds: no residuals of round-2 models",
           {c[1] for c in F.calls if c[0] == 'resid'}
           <= {M0, 'M_none_0', 'M_d11_0', 'M_s11_0'})
-    from bbsure.profile_scheme import res_r0_candidates
-    cands = [lab for lab, _ in res_r0_candidates(ev, dt.model_from_label(M0))]
-    check("  profile candidates: the models tried in Res_r0",
-          cands == ['d11', 's11', 'd11+s11', 'd01+d11', 's01+s11'])
 
     # same, but in the branch of s11 M_s01+s11_r is preferred -> replace
     low2 = dict(low)

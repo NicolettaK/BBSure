@@ -1,22 +1,22 @@
 """
-Profile scheme: run on a concluded tree. The moments are searched with r = 0
-(Res_r0 of the tree, where they have the most room); here the candidates are
-judged with every model at its own r, the minimum of its profile likelihood,
-instead of with r marginalised.
+Profile scheme: run on a concluded tree. The tree compares the models with r
+marginalised; here r comes from the profile likelihood of the final model,
+and the choices the tree took with inconclusive evidence (undecided) are
+taken again with every model at its own r, the minimum of its profile.
 
-1. M* = final model of the tree (M_0,r). Candidates: the models tried by
-   the tree in its last Res_r0, one per detected moment group (M_1 of its
-   round + the group: M* + g in the first round, M* + d11 + d01 if d01 was
-   detected in the round after d11 was added to M_1), with r free; none if
-   the tree concluded before Res_r0 or nothing was detected there.
+1. M* = final model of the tree (M_0,r). Candidates: the models the tree
+   did not choose in its undecided choices (|ln B - threshold| < lnB_flag,
+   'other' of each choice; those of the frequency splits excluded), with r
+   free (a model at r = 0, e.g. M_1,0, enters as its r-free version);
+   none if the tree had no undecided choice.
    With profile_scheme: candidates: false in the tree config the candidates
    are not compared: only the profile of M* (steps 4-6).
-2. Profiles in r: M* -> r* = its minimum; M* + g -> r*_g for every candidate.
+2. Profiles in r: M* -> r* = its minimum; each candidate -> its own r*.
    A profile: r fixed on a grid, all the other parameters re-fitted (ML).
-3. Comparison of all the models, each at its own r (M* at r*, M* + g at
-   r*_g): local evidence of each, around its own ML best fit at that r, with
-   its moment spectra and its spectral parameters free (beta_d and beta_s in
-   all the models, T_d only in those with a T_d group: dT11, dT01, dbT11).
+3. Comparison of M* and the candidates, each at its own r*: local
+   evidence of each, around its own ML best fit at that r, with its moment
+   spectra and its spectral parameters free (beta_d and beta_s in all the
+   models, T_d only in those with a T_d group: dT11, dT01, dbT11).
    The model with the highest evidence is the final one (M* if no candidate
    beats it, or if no model can be fitted). If the two best are within
    seed_band errors, their local evidences are repeated with other seeds
@@ -91,37 +91,22 @@ def _ml_job(job):
     return R.ml(m, tag, fixed=fixed, centers=centers)
 
 
-def res_r0_candidates(ev, M0):
+def undecided_candidates(concl, M0):
     """
-    The models tried by the tree in its last search with r = 0 (Res_r0,
-    after the last change of M_0,r): for every round, M_1 of that round +
-    each group detected on its residuals (node 'r0order'), here with r
-    free. [(label, model)], label = the groups added to M0 (e.g. 'd11+d01'
-    for d01 detected in the round after d11 was added to M_1). Empty if
-    the tree concluded before Res_r0 or nothing was detected there.
+    Candidates of the profile scheme from the conclusion of the tree: the
+    model not chosen ('other') in each undecided choice of the tree, with r
+    free; the choices of the frequency splits are excluded (models on part
+    of the bands). [model], without M0 and without repetitions; empty if
+    the tree had no undecided choice.
     """
-    last = max([i for i, e in enumerate(ev) if e['node'] == 'replace'],
-               default=-1)
     out = {}
-    for e in ev[last + 1:]:
-        if e['node'] != 'r0order':
+    for c in concl.get('undecided_choices') or []:
+        if str(c.get('kind', '')).startswith('frequency split'):
             continue
-        for g, _, lab in e.get('order') or []:
-            M = model_from_label(lab).with_r(True)
-            added = sorted(M.moments - M0.moments)
-            if added and M.label not in out:
-                out[M.label] = ('+'.join(added), M)
+        M = model_from_label(c['other']).with_r(True)
+        if M.label != M0.label and M.label not in out:
+            out[M.label] = M
     return list(out.values())
-
-
-def chain_candidates(ev):
-    """Groups of the candidates of the profile scheme (res_r0_candidates),
-    for the logs and the figures."""
-    concl = [e for e in ev if e['node'] == 'END']
-    if not concl or not concl[-1].get('model'):
-        return []
-    M0 = model_from_label(concl[-1]['model'])
-    return [lab for lab, _ in res_r0_candidates(ev, M0)]
 
 
 class ProfileScheme:
@@ -167,18 +152,17 @@ class ProfileScheme:
         ev = json.load(open(os.path.join(tree_dir, 'decision_log.json')))
         M0 = model_from_label(concl['model'])
         self.M0 = M0
-        # candidates: the models tried by the tree in its last Res_r0, one
-        # per detected group (M_1 of its round + the group), with r free,
-        # both when M_1,0 was preferred and when not
-        self.m10 = any(e['node'] == 'm10' for e in ev)
+        # candidates: the models not chosen in the undecided choices of the
+        # tree, with r free
+        self.n_undecided = len(concl.get('undecided_choices') or [])
         req = tc.get('moments', {}).get('requires')
-        self.cands = [(lab, M) for lab, M in res_r0_candidates(ev, M0)
+        self.cands = [M for M in undecided_candidates(concl, M0)
                       if requirements_met(M, req)]
         # profile_scheme: candidates: false -> only the profile of the final
         # model of the tree (no comparison with the candidates)
         self.use_cands = (tc.get('profile_scheme') or {}).get('candidates',
                                                               True)
-        self.skipped = [] if self.use_cands else [g for g, _ in self.cands]
+        self.skipped = [] if self.use_cands else [M.label for M in self.cands]
         if not self.use_cands:
             self.cands = []
         # Bayesian part (tree): best fit and chi2 of M_0,r as used by the tree
@@ -209,7 +193,7 @@ class ProfileScheme:
         name = name or os.path.basename(os.path.normpath(out))
         self.log.info(f"==> {name}: final model of the tree {M0.label}, "
                       f"Bayesian r = {self.med:.4f} +- {self.sig:.4f}; "
-                      f"candidates: {[g for g, _ in self.cands] or 'none'}")
+                      f"candidates: {[M.label for M in self.cands] or 'none'}")
 
         # prior of the tree on r (tophat) for the posterior with the profile
         # as the likelihood
@@ -489,7 +473,7 @@ class ProfileScheme:
         # 2-3. every model at its own r, local evidences, the best one wins
         final, comparison, runs, undecided = M0, {}, {}, []
         if self.cands:
-            models = [M0] + [M for _, M in self.cands]
+            models = [M0] + self.cands
             for M in models:
                 try:
                     fine, cf, r_m = self.prof(M, M.label)
@@ -530,8 +514,9 @@ class ProfileScheme:
                      'candidates: false): the final model is the one of the '
                      'tree', M0.label, skipped=self.skipped)
         else:
-            log.node('final', 'no candidates from Res_r0: the final model is '
-                     'the one of the tree', M0.label)
+            log.node('final', 'no undecided choice in the tree (no '
+                     'candidates): the final model is the one of the tree',
+                     M0.label)
 
         # 4. result: profile of the final model, as the likelihood of r
         fine, cf, r_fin = self.prof(final, final.label)
@@ -546,14 +531,13 @@ class ProfileScheme:
                  **{f'{n}_med': v['med'] for n, v in params.items()})
         res = dict(rule='profile scheme (every model at its own r)',
                    model_tree=M0.label, model_final=final.label,
-                   candidates=[g for g, _ in self.cands],
+                   candidates=[M.label for M in self.cands],
                    comparison=comparison,
-                   start=('M_1,0 preferred in the tree' if self.m10
-                          else 'M_1,0 not preferred in the tree')
-                   if self.cands else ('candidates not compared'
-                                       if self.skipped else 'no candidates'),
+                   start=('undecided choices in the tree' if self.cands
+                          else 'candidates not compared' if self.skipped
+                          else 'no undecided choices in the tree'),
                    candidates_skipped=self.skipped,
-                   rejected=sorted(g for g, M in self.cands
+                   rejected=sorted(M.label for M in self.cands
                                    if M.label != final.label),
                    r_bayes_tree=med, sigma_bayes_tree=sig,
                    **self.summary(fine, cf),

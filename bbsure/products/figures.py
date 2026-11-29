@@ -825,16 +825,15 @@ def end_item(e, model, chi=None, where=''):
 def profile_items(ev, res, ndata=None, tree_ev=()):
     """(colour, [lines], answer) for the nodes of the profile scheme;
     ndata: size of the data vector (for the dof at r = r_min); tree_ev: log
-    of the tree (groups of the Res_r0 chain)."""
+    of the tree (not used)."""
     comp = (res or {}).get('comparison') or {}
     items = []
     if res:
-        from ..profile_scheme import chain_candidates
-        cands = '; '.join(' + '.join(fam_tex(g) for g in lab.split('+'))
-                          for lab in chain_candidates(list(tree_ev))) \
+        cands = '; '.join(short(lab) for lab in res.get('candidates') or []) \
             or 'none'
         items.append(('pbox', [f"M* = {short(res['model_tree'])}",
-                               f"candidates from the last Res_r0: {cands}"],
+                               "candidates (not chosen in the undecided "
+                               f"choices of the tree): {cands}"],
                       None, [], '20'))
     rows = [e for e in ev if e['node'] == 'compare']
     if rows:

@@ -490,7 +490,8 @@ def _set_detail(root, name, t, p):
              + ae(cp['r_med_pl'], cp['r_lo1_pl'], cp['r_hi1_pl'])
              + f" (68%), r95 = {cp['r_95_pl0']:.4f}; PTE at "
              f"r<sup>*</sup> = {cp.get('pte_at_rstar', float('nan')):.3g}"
-             + (f"; candidates rejected: {_e(', '.join(cp['rejected']))}"
+             + ('; candidates rejected: '
+                + ', '.join(_m(x) for x in cp['rejected'])
                 if cp.get('rejected') else ''))
         if cp.get('model_tree') and cp['model_tree'] != cp['model_final']:
             item('model of the tree', _m(cp['model_tree']))

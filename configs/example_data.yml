@@ -75,8 +75,9 @@ tree:
 
     profile_scheme:
         n: 37                # points of the initial grid in r
-        candidates: true     # compare the candidates of Res_r0 at their
-                             #   own r
+        candidates: true     # compare the models not chosen in the
+                             #   undecided choices of the tree, each at
+                             #   its own r
 
     frequency_split:         # check on two halves of the bands (SO)
         enabled: false

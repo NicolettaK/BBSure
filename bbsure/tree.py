@@ -49,9 +49,7 @@ Flowchart
          first preferred model ends the search as in round 1, otherwise
          the next branch;
       none preferred in round 2 -> stop.
-    In both cases the Bayesian result is the 3 sigma test on M_0,r. The
-    models tried in Res_r0 (nodes 'r0order') are the candidates of the
-    profile scheme (profile_scheme.py), each model at its own r.
+    In both cases the Bayesian result is the 3 sigma test on M_0,r.
     Res_wr is repeated as long as the replacements come from Res_wr; after
     a replacement from Res_r0 the tree always goes directly to Res_r0.
  4. 3 sigma test on r of M_0,r (or upper limit from point 1): upper limit
@@ -460,8 +458,7 @@ class DecisionTree:
         return 'lost', M10, fit10
 
     def log_chain(self, M0, M1, preferred):
-        """Groups added to M_0,r in Res_r0: the candidates of the profile
-        scheme."""
+        """Groups added to M_0,r in Res_r0 (log)."""
         fams = sorted(M1.moments - M0.moments)
         self.log.node('r0chain', f'Res_r0: groups added to M_0,r '
                       f'({M0.label}) up to M_1 = {M1.label}; is M_1,0 '
