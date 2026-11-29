@@ -19,13 +19,16 @@ can go as it is on a web server). Sections:
     run config: base parameters and moment spectra, with the groups each
     needs);
   - summary per kind of set, tree and profile scheme (if it ran):
-    detections, upper limits, low PTE, undecided choices, r = 0 flags; when
-    unblinded also mean bias, coverage and false detections at r = 0;
+    detections, upper limits, low PTE, undecided choices, r = 0 flags,
+    frequency split flags (if it ran); when unblinded also mean bias,
+    coverage and false detections at r = 0;
   - notes (--notes: an html fragment, e.g. the conclusions of the run);
   - the figures of bbsure-plot (made here);
-  - the table of all the sets, with filters and flags; clicking a row shows
-    the path of the set through the tree and its corner plot (if the
-    posterior samples are there).
+  - the table of all the sets, with filters and flags (split: the
+    frequency split keeps a moment that is not in the final model; B≠A:
+    analysis B changes the conclusion); clicking a row shows the results
+    (also of the frequency split), the path of the set through the tree
+    and its corner plot (if the posterior samples are there).
 The tables of bbsure-collect are made here if missing.
 """
 import html
@@ -199,8 +202,10 @@ def prior_tables(config):
 
 # ── summary ───────────────────────────────────────────────────────────────
 
-def _summary_rows(rows, unblind, med, std, lo1, hi1, r95):
-    """One row per kind (and all): counts, and the unblinded metrics."""
+def _summary_rows(rows, unblind, med, std, lo1, hi1, r95, split=None):
+    """One row per kind (and all): counts, and the unblinded metrics.
+    split: names of the sets flagged by the frequency split (None: no
+    frequency split ran, no column)."""
     kinds = sorted({r['kind'] for r in rows})
     groups = [(k, [r for r in rows if r['kind'] == k]) for k in kinds]
     if len(kinds) > 1:
@@ -214,6 +219,8 @@ def _summary_rows(rows, unblind, med, std, lo1, hi1, r95):
         low = sum(str(r.get('low_pte')) == '1' for r in sel)
         und = sum(str(r.get('undecided')) == '1' for r in sel)
         cells = [k, n, det, n - det, low, und]
+        if split is not None:
+            cells.append(sum(r['name'] in split for r in sel))
         if unblind:
             rt = np.array([_f(r, 'r_true') for r in sel])
             m = np.array([_f(r, med) for r in sel])
@@ -236,16 +243,18 @@ def _summary_rows(rows, unblind, med, std, lo1, hi1, r95):
     return out
 
 
-def _summary_table(rows, unblind, part):
+def _summary_table(rows, unblind, part, split=None):
     from .figures import R_COLS
     c = R_COLS[part]
     head = ['kind', 'sets', 'detections', 'upper limits',
             'low PTE', 'undecided']
+    if split is not None:
+        head.append('split')
     if unblind:
         head += ['bias (r−r<sub>true</sub>)/σ', 'true r in 68% (det.)',
                  'true r < r<sub>95</sub> (UL)', 'false det. at r = 0']
     body = _summary_rows(rows, unblind, c['med'], c['std'], c['lo1'],
-                         c['hi1'], c['r95'])
+                         c['hi1'], c['r95'], split)
     return ('<div class="scroll"><table class="sum"><thead><tr>'
             + ''.join(f'<th>{h}</th>' for h in head) + '</tr></thead><tbody>'
             + ''.join('<tr>' + ''.join(
@@ -338,6 +347,8 @@ details.fig { margin:8px 0 } details.fig summary { cursor:pointer;
 /* same colours as the badges of the tree path (figures.FLAG_COLORS) */
 .flag.pte { background:#7b4fd6; border-color:#5a34a8; color:#fff }
 .flag.und { background:#f2c94c; border-color:#b8901a; color:#1b1b1b }
+.flag.split { background:#1f8a70; border-color:#146b56; color:#fff }
+.flag.split.chg { background:#b3261e; border-color:#7f1a15 }
 tr.detail td { white-space:normal; background:var(--bg) }
 .detail .imgs { display:grid; gap:12px; grid-template-columns:1fr }
 .detail figure { margin:0 } .detail figcaption { color:var(--muted);
@@ -373,11 +384,18 @@ function badges(r, pre) {
     '<span class="flag pte">PTE</span>' : '<span class="flag und">≈</span>');
   if (pre === 't' && r.r0) b.push(`<span class="flag" style="background:` +
     `${GCOL[r.r0]};color:#fff">r=0 ${r.r0}</span>`);
+  // frequency split: next to the final model (profile scheme if it ran)
+  if (r.sp && pre === (PROF ? 'p' : 't'))
+    b.push(`<span class="flag split${r.sp.chg ? ' chg' : ''}" title="` +
+      `frequency split: ${r.sp.g.join(', ')} not in the final model` +
+      (r.sp.b ? `; analysis B: ${r.sp.b}, ${r.sp.cb}` : '') +
+      `">split${r.sp.chg ? ' B≠A' : ''}</span>`);
   return b.join('');
 }
 function flags(r) {
   return [...(r.tf || []), ...(r.pf || []), r.r0 ? 'r0' + r.r0 : '',
-          r.tw || r.pw ? 'wrong' : '', r.tl || r.pl ? 'low' : ''];
+          r.tw || r.pw ? 'wrong' : '', r.tl || r.pl ? 'low' : '',
+          r.sp ? 'split' : '', r.sp && r.sp.chg ? 'splitchg' : ''];
 }
 const cols = [['s', 'set'],
   ...(UNBLIND ? [['sky', 'sky'], ['rt', 'true r', 1]] : []),
@@ -466,6 +484,33 @@ def _choices(c):
             for x in (c or {}).get('undecided_choices') or []]
 
 
+def split_results(root, name):
+    """Frequency split of a set: its conclusion.json plus the result of
+    each half ('splits': {name: conclusion}), or None if it did not run."""
+    c = _conclusion(root, name, 'split')
+    if c is None:
+        return None
+    d = os.path.join(root, 'runs', name, 'split')
+    c = dict(c, splits={})
+    for s in sorted(os.listdir(d)):
+        f = os.path.join(d, s, 'conclusion.json')
+        if s != 'B' and os.path.isfile(f):
+            with open(f) as fh:
+                c['splits'][s] = json.load(fh)
+    return c
+
+
+def split_flag(cs):
+    """Flag of the frequency split: None, or {'g': groups it keeps that
+    are not in the final model, 'b': model of analysis B, 'cb': its
+    conclusion, 'chg': B changes the conclusion}."""
+    if not cs or not cs.get('extra_groups'):
+        return None
+    return dict(g=list(cs['extra_groups']), b=cs.get('model_B'),
+                cb=cs.get('conclusion_B'),
+                chg=bool(cs.get('conclusion_changed')))
+
+
 def _set_detail(root, name, t, p):
     """Html of the detail of a set: results of the tree and of the profile
     scheme, and where each flag comes from."""
@@ -512,6 +557,30 @@ def _set_detail(root, name, t, p):
            + [f'profile scheme: {x}' for x in _choices(cp)])
     item('≈ undecided', '<br>'.join(und) if und else
          'none (every choice with |ln B − threshold| ≥ max(1, 2σ))')
+    # frequency split
+    cs = split_results(root, name)
+    if cs:
+        lines = [f"{_e(s)} ({_e(', '.join(x.get('bands', [])))}): "
+                 f"{_m(x['model'])}, r = {x.get('r_med', float('nan')):.4f}"
+                 for s, x in cs['splits'].items()]
+        lines.append(f"starting model: {_m(cs['start'])}; not in the final "
+                     f"model ({_m(cs['model_A'])}): "
+                     + (', '.join(_e(g) for g in cs['extra_groups'])
+                        + ' ← flag' if cs.get('extra_groups') else 'nothing'))
+        if cs.get('model_B'):
+            lines.append(f"analysis B: {_e(cs['conclusion_B'])}, "
+                         f"{_m(cs['model_B'])}"
+                         + (' (model differs from A)'
+                            if cs.get('model_differs') else '')
+                         + (' (conclusion changed)'
+                            if cs.get('conclusion_changed') else ''))
+        elif cs.get('extra_groups'):
+            lines.append('analysis B not run')
+        lines += [f"≈ undecided: {_m(x['chosen'])} chosen over "
+                  f"{_m(x['other'])} ({_e(x.get('kind', ''))}): ln B = "
+                  f"{x['lnB']:.2f} ± {x['lnB_err']:.2f}"
+                  for x in cs.get('undecided') or []]
+        item('frequency split', '<br>'.join(lines))
     # r = 0 flag
     try:
         comp = r0_comparisons(os.path.join(root, 'runs', name, 'tree'))
@@ -579,7 +648,8 @@ def _set_data(root, tree, prof, unblind, page_sets):
         g = (set_r0_flag(os.path.join(root, 'runs', n, 'tree'))
              if t['status'] == 'done' else '')
         d = dict(s=n, k=t['kind'], sky=t.get('sky', ''),
-                 rt=None if rt != rt else 1e3 * rt, r0=g)
+                 rt=None if rt != rt else 1e3 * rt, r0=g,
+                 sp=split_flag(split_results(root, n)))
 
         def part(r, c, pre, med, std, lo1, hi1, r95, best, pte, und):
             """Columns of one part (tree or profile scheme)."""
@@ -802,11 +872,21 @@ def make_page(root, unblind=False, tree_config=None, title=None,
                      f'{tm}</div></section>')
 
     parts.append('<h2 class="title">Summary of results</h2>')
+    # frequency split: sets where it keeps a group not in the final model
+    spl = {r['name']: split_results(root, r['name']) for r in tree_all}
+    split = ({n for n, c in spl.items() if split_flag(c)}
+             if any(spl.values()) else None)
     sums = [f'<div><h2>Summary: tree</h2>'
-            f'{_summary_table(tree, unblind, "tree")}</div>']
+            f'{_summary_table(tree, unblind, "tree", split)}</div>']
     if prof:
         sums.append('<div><h2>Summary: profile scheme</h2>'
-                    f'{_summary_table(prof, unblind, "profile")}</div>')
+                    f'{_summary_table(prof, unblind, "profile", split)}'
+                    '</div>')
+    if split is not None:
+        sums.append('<p class="lede">split: sets where the frequency split '
+                    'keeps a moment that is not in the final model (of the '
+                    'profile scheme if it ran); B≠A in the table of the '
+                    'sets: analysis B changes the conclusion.</p>')
     # one below the other
     parts.append('<section class="stack">' + ''.join(sums) + '</section>')
 
@@ -839,6 +919,9 @@ def make_page(root, unblind=False, tree_config=None, title=None,
         '<option value="pte">PTE</option><option value="und">≈ undecided'
         '</option>' + ''.join(f'<option value="r0{g}">r=0 {g}</option>'
                               for g in GRADE_COL)
+        + ('<option value="split">split: moment not in the final model'
+           '</option><option value="splitchg">split: analysis B changes '
+           'the conclusion</option>' if split is not None else '')
         + ('<option value="wrong">wrong conclusion</option>'
            '<option value="low">detection, true r &lt; 3e-3</option>'
            if unblind else '') + '</select></label>'
