@@ -202,6 +202,37 @@ def main():
           and chain and chain[-1]['groups'] == ['s11']
           and chain[-1]['answer'] == 'Yes')
 
+    # M_1,0 preferred does not stop the search (set039 of lowr_s12000): d11
+    # and s11 detected, M_d11_0 preferred over M_none_r, then s11 is still
+    # tried and in round 2 M_d11+s11_r is preferred -> replaces M_0,r
+    res, path, F, ev = run({'r': {M0: R2, 'M_d11+s11_r': R2},
+                            'resid': {('M_none_0', 'd11'): 30.,
+                                      ('M_none_0', 's11'): 20.,
+                                      ('M_d11_0', 's11'): 15.},
+                            'logZ': {'M_d11_r': BAD, 'M_d11_0': 0.,
+                                     'M_s11_r': BAD, 'M_s11_0': BAD,
+                                     'M_d11+s11_r': 0.}})
+    tried = [e['question'].split('(')[1].split(')')[0] for e in ev
+             if e['node'] == 'pref' and 'M_1,r' in e['question']]
+    check("Res_r0: M_1,0 preferred does not stop: s11 and d11+s11 tried",
+          tried[:3] == ['M_d11_r', 'M_s11_r', 'M_d11+s11_r'])
+    check("  M_d11+s11_r preferred in round 2 -> replaces M_0,r",
+          ('replace', 'M_d11+s11_r') in path
+          and res['model'] == 'M_d11+s11_r')
+
+    # two M_1,0 preferred, no M_1,r: both to the profile scheme
+    res, path, F, ev = run({'r': {M0: R2},
+                            'resid': {('M_none_0', 'd11'): 30.,
+                                      ('M_none_0', 's11'): 20.},
+                            'logZ': {'M_d11_r': BAD, 'M_d11_0': 0.,
+                                     'M_s11_r': BAD, 'M_s11_0': 0.,
+                                     'M_d11+s11_r': BAD,
+                                     'M_d11+s11_0': BAD}})
+    m10 = [e for e in ev if e['node'] == 'm10']
+    check("  two M_1,0 preferred: both noted, 3 sigma test on M_none_r",
+          m10 and m10[-1]['models'] == ['M_d11_r', 'M_s11_r']
+          and res['model'] == M0)
+
     # chain: first round s11 (d11, dT11 not detected), nothing preferred ->
     # residuals of M_s11_0, where d11 and dT11 are not retested; s22 found,
     # M_s11+s22_0 preferred

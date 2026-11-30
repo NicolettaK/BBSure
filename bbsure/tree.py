@@ -39,16 +39,17 @@ Flowchart
          ordered by Delta AIC / BIC = penalty - (chi2 of M_0,r with r = 0
          - chi2 of M_1,0); for each group in this order: M_1,r = M_1,0
          with r free against M_0,r: preferred -> replaces M_0,r, back to
-         1; otherwise M_1,0 against M_0,r: preferred -> stop, M_1 to the
-         profile scheme; otherwise the next group;
-      round 2 (none preferred): one branch per group of round 1, in the
-         same order: M_1 = M_0,r + that group, Res_r0 on its residuals
+         1; otherwise M_1,0 against M_0,r: preferred -> noted (the search
+         goes on); then the next group;
+      round 2 (no M_1,r preferred): one branch per group of round 1, in
+         the same order: M_1 = M_0,r + that group, Res_r0 on its residuals
          (without the groups not detected in round 1), every detected
          group added and tried as in round 1 (a model already tried is
-         skipped, e.g. M_0,r + s11 + d11 after M_0,r + d11 + s11); the
-         first preferred model ends the search as in round 1, otherwise
-         the next branch;
-      none preferred in round 2 -> stop.
+         skipped, e.g. M_0,r + s11 + d11 after M_0,r + d11 + s11); an
+         M_1,r preferred ends the search as in round 1, otherwise the next
+         branch;
+      at the end, if some M_1,0 was preferred: those M_1 to the profile
+      scheme; otherwise stop.
     In both cases the Bayesian result is the 3 sigma test on M_0,r.
     Res_wr is repeated as long as the replacements come from Res_wr; after
     a replacement from Res_r0 the tree always goes directly to Res_r0.
@@ -145,12 +146,13 @@ class DecisionTree:
 
             outcome, M1, branch = self.search_moments(M0, fit0, use_wr)
             if outcome == 'to_profile':
-                # M_1,0 preferred over M_0,r: the Bayesian result is still
-                # that of M_0,r (3 sigma test); the profile scheme compares
-                # M_0,r, M_1 and the models in between
+                # M_1,0 preferred over M_0,r (one or more, the search went
+                # on): the Bayesian result is still that of M_0,r (3 sigma
+                # test); the profile scheme compares M_0,r and the candidates
                 self.log.node('m10', 'M_1,0 preferred over M_0,r: 3 sigma '
                               'test on M_0,r, M_1 to the profile scheme',
-                              M1.label)
+                              ', '.join(M.label for M in M1),
+                              models=[M.label for M in M1])
             if outcome == 'replace':
                 self.log.node('replace', f'M_0,r = M_1,r (from {branch})',
                               M1.label)
@@ -298,8 +300,9 @@ class DecisionTree:
     def search_moments(self, M0: Model, fit0: FitResult, use_wr=True):
         """
         Returns ('replace', M1, branch) if a model with moments must be
-        adopted, ('to_profile', M1, 'Res_r0') if M_1,0 is preferred over
-        M_0,r, otherwise ('to_3sigma', None, branch).
+        adopted, ('to_profile', [M_1, ...], 'Res_r0') if one or more M_1,0
+        are preferred over M_0,r (and no M_1,r), otherwise ('to_3sigma',
+        None, branch).
         """
         # ── Res_wr: everything fixed at the best fit of M_0,r, r included ──
         groups = candidate_groups(M0, self.res_wr,
@@ -346,26 +349,29 @@ class DecisionTree:
         # round 1: every detected group added to M_0,r with r = 0, ordered
         # by Delta AIC / BIC (r0_candidates); each tried as M_1,r, then M_1,0
         # (try_group)
-        tried, branches = set(), []
+        # An M_1,0 preferred over M_0,r does not stop the search: the other
+        # groups (and in round 2 the combinations) are still tried, because
+        # a later M_1,r may be preferred (e.g. d11 at r = 0 first, then
+        # d11 + s11 with r free); the preferred M_1,0 are collected
+        tried, branches, m10s = set(), [], []
         for g, M10, ml10 in self.r0_candidates(M0, found, fit00):
             tried.add(M10.label)
             out, M10, fit10 = self.try_group(M0, fit0, M10, ml10)
             if out == 'replace':
                 return 'replace', M10, 'Res_r0'
             if out == 'm10':
-                M1 = M10.with_r(True)
-                self.log_chain(M0, M1, True)
-                return 'to_profile', M1, 'Res_r0'
+                m10s.append(M10.with_r(True))
+                self.log_chain(M0, m10s[-1], True)
             if out == 'out':
                 excluded.add(g)
             else:
                 branches.append((M10, fit10))
 
-        # round 2: one branch per group of round 1, in the same order: M_1 =
-        # M_0,r + that group (r = 0), Res_r0 on its residuals, every
-        # detected group added and tried as in round 1 (models already
-        # tried are skipped); the first preferred model ends the search,
-        # otherwise the next branch; no branch left -> stop
+        # round 2: one branch per group of round 1 (also those whose M_1,0
+        # is preferred), in the same order: M_1 = M_0,r + that group (r =
+        # 0), Res_r0 on its residuals, every detected group added and tried
+        # as in round 1 (models already tried are skipped); an M_1,r
+        # preferred ends the search, otherwise the next branch
         M1 = M0
         for M10, fit10 in branches:
             M1 = M10.with_r(True)
@@ -386,9 +392,10 @@ class DecisionTree:
                 if out == 'replace':
                     return 'replace', M10b, 'Res_r0'
                 if out == 'm10':
-                    M1 = M10b.with_r(True)
-                    self.log_chain(M0, M1, True)
-                    return 'to_profile', M1, 'Res_r0'
+                    m10s.append(M10b.with_r(True))
+                    self.log_chain(M0, m10s[-1], True)
+        if m10s:
+            return 'to_profile', m10s, 'Res_r0'
         if branches:
             self.log_chain(M0, M1, False)
         return 'to_3sigma', None, 'Res_r0'
