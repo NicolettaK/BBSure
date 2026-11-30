@@ -24,9 +24,10 @@ can go as it is on a web server). Sections:
     coverage and false detections at r = 0;
   - notes (--notes: an html fragment, e.g. the conclusions of the run);
   - the figures of bbsure-plot (made here);
-  - the table of all the sets, with filters and flags (split: the
-    frequency split keeps a moment that is not in the final model; B≠A:
-    analysis B changes the conclusion); clicking a row shows the results
+  - the table of all the sets, with filters and flags (split LF / HF, at
+    the end of the flags of the final model: that half of the frequency
+    split keeps a moment that is not in the final model; B≠A: analysis B
+    changes the conclusion); clicking a row shows the results
     (also of the frequency split), the path of the set through the tree
     and its corner plot (if the posterior samples are there).
 The tables of bbsure-collect are made here if missing.
@@ -42,7 +43,7 @@ import numpy as np
 from .collect import collect
 from .figures import (GRADE_COL, GRADE_RANK, make_plots, r0_comparisons,
                       set_r0_flag, _table)
-from ..models import MOMENT_GROUPS
+from ..models import MOMENT_GROUPS, model_from_label
 from ..version import version_text
 
 
@@ -204,8 +205,8 @@ def prior_tables(config):
 
 def _summary_rows(rows, unblind, med, std, lo1, hi1, r95, split=None):
     """One row per kind (and all): counts, and the unblinded metrics.
-    split: names of the sets flagged by the frequency split (None: no
-    frequency split ran, no column)."""
+    split: (labels, {set name: labels of its split flags}) of the frequency
+    split (None: no frequency split ran, no columns), one column per label."""
     kinds = sorted({r['kind'] for r in rows})
     groups = [(k, [r for r in rows if r['kind'] == k]) for k in kinds]
     if len(kinds) > 1:
@@ -220,7 +221,9 @@ def _summary_rows(rows, unblind, med, std, lo1, hi1, r95, split=None):
         und = sum(str(r.get('undecided')) == '1' for r in sel)
         cells = [k, n, det, n - det, low, und]
         if split is not None:
-            cells.append(sum(r['name'] in split for r in sel))
+            labels, flagged = split
+            cells += [sum(lab in flagged.get(r['name'], ()) for r in sel)
+                      for lab in labels]
         if unblind:
             rt = np.array([_f(r, 'r_true') for r in sel])
             m = np.array([_f(r, med) for r in sel])
@@ -249,7 +252,7 @@ def _summary_table(rows, unblind, part, split=None):
     head = ['kind', 'sets', 'detections', 'upper limits',
             'low PTE', 'undecided']
     if split is not None:
-        head.append('split')
+        head += [f'split {lab}' for lab in split[0]]
     if unblind:
         head += ['bias (r−r<sub>true</sub>)/σ', 'true r in 68% (det.)',
                  'true r < r<sub>95</sub> (UL)', 'false det. at r = 0']
@@ -384,18 +387,24 @@ function badges(r, pre) {
     '<span class="flag pte">PTE</span>' : '<span class="flag und">≈</span>');
   if (pre === 't' && r.r0) b.push(`<span class="flag" style="background:` +
     `${GCOL[r.r0]};color:#fff">r=0 ${r.r0}</span>`);
-  // frequency split: next to the final model (profile scheme if it ran)
-  if (r.sp && pre === (PROF ? 'p' : 't'))
-    b.push(`<span class="flag split${r.sp.chg ? ' chg' : ''}" title="` +
-      `frequency split: ${r.sp.g.join(', ')} not in the final model` +
-      (r.sp.b ? `; analysis B: ${r.sp.b}, ${r.sp.cb}` : '') +
-      `">split${r.sp.chg ? ' B≠A' : ''}</span>`);
+  // frequency split: at the end of the flags of the final model (profile
+  // scheme if it ran), one flag per half (LF, HF) that keeps a moment not
+  // in the final model; B≠A: analysis B changes the conclusion
+  if (r.sp && pre === (PROF ? 'p' : 't')) {
+    for (const [lab, g] of r.sp.w)
+      b.push(`<span class="flag split" title="frequency split ${lab}: ` +
+             `${g.join(', ')} not in the final model">split ${lab}</span>`);
+    if (r.sp.chg)
+      b.push(`<span class="flag split chg" title="analysis B: ${r.sp.b}, ` +
+             `${r.sp.cb}">B≠A</span>`);
+  }
   return b.join('');
 }
 function flags(r) {
   return [...(r.tf || []), ...(r.pf || []), r.r0 ? 'r0' + r.r0 : '',
           r.tw || r.pw ? 'wrong' : '', r.tl || r.pl ? 'low' : '',
-          r.sp ? 'split' : '', r.sp && r.sp.chg ? 'splitchg' : ''];
+          ...(r.sp ? r.sp.w.map(([lab]) => 'split' + lab) : []),
+          r.sp && r.sp.chg ? 'splitchg' : ''];
 }
 const cols = [['s', 'set'],
   ...(UNBLIND ? [['sky', 'sky'], ['rt', 'true r', 1]] : []),
@@ -500,14 +509,27 @@ def split_results(root, name):
     return c
 
 
+# label of the flag of each half of the frequency split
+SPLIT_LABELS = {'LFMF': 'LF', 'MFUHF': 'HF'}
+
+
+def split_label(name):
+    return SPLIT_LABELS.get(name, name)
+
+
 def split_flag(cs):
-    """Flag of the frequency split: None, or {'g': groups it keeps that
-    are not in the final model, 'b': model of analysis B, 'cb': its
+    """Flags of the frequency split: None, or {'w': [(label, groups)] for
+    each half (LF, HF) whose model has moments that are not in the final
+    model, 'g': all those groups, 'b': model of analysis B, 'cb': its
     conclusion, 'chg': B changes the conclusion}."""
     if not cs or not cs.get('extra_groups'):
         return None
-    return dict(g=list(cs['extra_groups']), b=cs.get('model_B'),
-                cb=cs.get('conclusion_B'),
+    final = model_from_label(cs['model_A']).moments
+    w = [(split_label(s), sorted(model_from_label(x['model']).moments
+                                 - final))
+         for s, x in cs['splits'].items()]
+    return dict(w=[x for x in w if x[1]], g=list(cs['extra_groups']),
+                b=cs.get('model_B'), cb=cs.get('conclusion_B'),
                 chg=bool(cs.get('conclusion_changed')))
 
 
@@ -560,8 +582,11 @@ def _set_detail(root, name, t, p):
     # frequency split
     cs = split_results(root, name)
     if cs:
+        flagged = dict((split_flag(cs) or {}).get('w', []))
         lines = [f"{_e(s)} ({_e(', '.join(x.get('bands', [])))}): "
                  f"{_m(x['model'])}, r = {x.get('r_med', float('nan')):.4f}"
+                 + (f" ← flag split {split_label(s)}"
+                    if split_label(s) in flagged else '')
                  for s, x in cs['splits'].items()]
         lines.append(f"starting model: {_m(cs['start'])}; not in the final "
                      f"model ({_m(cs['model_A'])}): "
@@ -874,8 +899,14 @@ def make_page(root, unblind=False, tree_config=None, title=None,
     parts.append('<h2 class="title">Summary of results</h2>')
     # frequency split: sets where it keeps a group not in the final model
     spl = {r['name']: split_results(root, r['name']) for r in tree_all}
-    split = ({n for n, c in spl.items() if split_flag(c)}
-             if any(spl.values()) else None)
+    split = None
+    if any(spl.values()):
+        flagged = {n: [lab for lab, _ in split_flag(c)['w']]
+                   for n, c in spl.items() if split_flag(c)}
+        labels = list(dict.fromkeys(
+            split_label(s) for c in spl.values() if c
+            for s in c['splits']))
+        split = (labels, flagged)
     sums = [f'<div><h2>Summary: tree</h2>'
             f'{_summary_table(tree, unblind, "tree", split)}</div>']
     if prof:
@@ -883,10 +914,12 @@ def make_page(root, unblind=False, tree_config=None, title=None,
                     f'{_summary_table(prof, unblind, "profile", split)}'
                     '</div>')
     if split is not None:
-        sums.append('<p class="lede">split: sets where the frequency split '
-                    'keeps a moment that is not in the final model (of the '
-                    'profile scheme if it ran); B≠A in the table of the '
-                    'sets: analysis B changes the conclusion.</p>')
+        sums.append('<p class="lede">split LF / HF: sets where that half of '
+                    'the frequency split (LF: low and mid frequencies, '
+                    'synchrotron moments; HF: mid and high frequencies, dust '
+                    'moments) keeps a moment that is not in the final model '
+                    '(of the profile scheme if it ran); B≠A in the table of '
+                    'the sets: analysis B changes the conclusion.</p>')
     # one below the other
     parts.append('<section class="stack">' + ''.join(sums) + '</section>')
 
@@ -919,9 +952,10 @@ def make_page(root, unblind=False, tree_config=None, title=None,
         '<option value="pte">PTE</option><option value="und">≈ undecided'
         '</option>' + ''.join(f'<option value="r0{g}">r=0 {g}</option>'
                               for g in GRADE_COL)
-        + ('<option value="split">split: moment not in the final model'
-           '</option><option value="splitchg">split: analysis B changes '
-           'the conclusion</option>' if split is not None else '')
+        + (''.join(f'<option value="split{lab}">split {lab}: moment not '
+                   'in the final model</option>' for lab in split[0])
+           + '<option value="splitchg">split: analysis B changes the '
+           'conclusion (B≠A)</option>' if split is not None else '')
         + ('<option value="wrong">wrong conclusion</option>'
            '<option value="low">detection, true r &lt; 3e-3</option>'
            if unblind else '') + '</select></label>'
